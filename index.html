@@ -242,7 +242,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 
 // ------------------------------------------------------------ configuração
 const PADRAO = { geminiKey: '', youtubeKey: '', palavra: 'alexa', nomeAss: 'Alexa', nome: 'senhor', cidade: 'Anápolis',
-  voz: 'Charon', sens: 0.5, modelo: 'gemini-2.5-flash-native-audio-latest', volume: 7, casa: '', trabalho: '', carro: false, autoCarro: false, conhecimento: '', tuyaKey: '', tuyaSecret: '', tuyaRegiao: 'us', ganho: 2.5, canal: '', aparelho: 'tablet', verificarVoz: false, limiarVoz: 0.45 };
+  voz: 'Charon', sens: 0.5, modelo: 'gemini-2.5-flash-native-audio-latest', volume: 7, casa: '', trabalho: '', carro: false, autoCarro: false, conhecimento: '', tuyaKey: '', tuyaSecret: '', tuyaRegiao: 'us', ganho: 1.5, canal: '', aparelho: 'tablet', verificarVoz: false, limiarVoz: 0.45 };
 let cfg = { ...PADRAO, ...LS.get('as_cfg', {}) };
 try {
   const m = location.hash.match(/cfg=([^&]+)/);
@@ -763,7 +763,8 @@ function aoFechar(e, abriuOk, s) {
 
 window.__lat = []; let __t0 = 0, __aud1 = false, __in1 = false;
 function marca(ev) { const t = Math.round(performance.now()); window.__lat.push(ev + '@' + t + (__t0 ? ' +' + (t - __t0) + 'ms' : '')); if (window.__lat.length > 60) window.__lat.shift(); }
-let __falou = 0, __fimMarcado = true;
+let __falou = 0, __fimMarcado = true, fimFalaEla = 0;
+setInterval(() => { if (falando()) fimFalaEla = Date.now(); }, 200);
 function inicioTurno(ev) { __t0 = Math.round(performance.now()); __aud1 = false; __in1 = false; __falou = 0; __fimMarcado = true; marca(ev + (pronto ? '' : '(desconectado)')); }
 // mantém a conexão com o Google viva (ele derruba sessões paradas): manda 40 ms de silêncio a cada 8 s
 setInterval(() => { if (pronto && session && estado !== 'ativo') { try { session.sendRealtimeInput({ audio: { data: b64(new Int16Array(640)), mimeType: 'audio/pcm;rate=16000' } }); } catch {} } }, 8000);
@@ -879,7 +880,9 @@ function aoScore(score) {
   const D = window.__dbg; if (D) { D.scores++; D.scoreMax = Math.max(D.scoreMax, +score.toFixed(3)); }
   if (score < limiar()) return;
   if (D) D.palavras++;
-  if (falando() && score < 0.85) return;      // evita acordar com a própria voz
+  // já está ouvindo, ou ela mesma está falando (o alto-falante "diz Alexa" no microfone): ignora.
+  // Para interromper a resposta, toque na bolinha.
+  if (estado === 'ativo' || falando() || Date.now() - fimFalaEla < 1200) return;
   if (Date.now() - ultimaPalavra < 1500) return;
   ultimaPalavra = Date.now();
   aoPalavra();
