@@ -436,16 +436,25 @@ function pararAlarme() { clearInterval(alarmeTimer); alarmeTimer = null; alarmeA
 const alarmeTocando = () => !!alarmeTimer;
 
 // ------------------------------------------------------------ YouTube
-let ytPlayer = null, ytFila = [], ytIdx = 0, ytVol = cfg.volume * 10, ytPronto = null;
+let ytPlayer = null, ytFila = [], ytIdx = 0, ytVol = cfg.volume * 10, ytPronto = null, ytParadoDesde = 0;
+// player do YouTube parado pesa no tablet (e atrapalha ouvir o "Alexa"): fecha depois de 2 min parado
+setInterval(() => {
+  if (!ytPlayer || !ytParadoDesde || Date.now() - ytParadoDesde < 120000) return;
+  try { ytPlayer.destroy(); } catch {}
+  ytPlayer = null; ytPronto = null; ytParadoDesde = 0;
+  $('#ytbox').innerHTML = '<div id="yt"></div>'; $('#musica').classList.remove('on');
+}, 15000);
 function carregarYT() {
   if (ytPronto) return ytPronto;
   ytPronto = new Promise(res => {
-    window.onYouTubeIframeAPIReady = () => {
+    const criar = () => {
       ytPlayer = new YT.Player('yt', {
         playerVars: { autoplay: 1, playsinline: 1, rel: 0 },
-        events: { onReady: () => res(), onStateChange: e => { if (e.data === 0) proximaMusica(); }, onError: () => proximaMusica() },
+        events: { onReady: () => res(), onStateChange: e => { ytParadoDesde = e.data === 1 || e.data === 3 ? 0 : Date.now(); if (e.data === 0) proximaMusica(); }, onError: () => proximaMusica() },
       });
     };
+    if (window.YT?.Player) { criar(); return; }
+    window.onYouTubeIframeAPIReady = criar;
     const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api'; document.head.append(s);
   });
   return ytPronto;
@@ -574,6 +583,7 @@ const FUNCOES = {
   tocar_musica: ({ pedido }) => tocarMusica(pedido),
   controlar_musica: ({ acao }) => {
     const a = String(acao).toLowerCase();
+    if (!ytPlayer && ytFila.length && (a.startsWith('cont') || a.startsWith('volt'))) { $('#musica').classList.add('on'); return carregarYT().then(() => { tocarAtual(); return 'Retomando: ' + (ytFila[ytIdx]?.t || 'música'); }); }
     if (!ytPlayer) return 'Nada tocando.';
     if (a.startsWith('paus')) ytPlayer.pauseVideo();
     else if (a.startsWith('cont') || a.startsWith('volt') && !a.includes('anter')) ytPlayer.playVideo();
@@ -1262,7 +1272,27 @@ navigator.getBattery?.().then(b => {
     if (st.state === 'granted') $('#bIniciar').click();
   } catch {}
 })();
-document.addEventListener('pointerdown', () => { outCtx?.resume(); window._mic?.ctx.resume(); }, { capture: true });
+// o Chrome só libera o áudio depois de um toque de verdade: tenta em todo tipo de toque/tecla
+const destravarAudio = () => { try { outCtx?.resume(); } catch {} try { window._mic?.ctx.resume(); } catch {} };
+for (const ev of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) document.addEventListener(ev, destravarAudio, { capture: true });
+// se abriu sozinho (MacroDroid) e o microfone ficou travado, avisa na tela e tenta de novo
+setInterval(() => {
+  const m = window._mic; if (!iniciado || !m) return;
+  if (m.ctx.state !== 'running') { destravarAudio(); if (m.ctx.state !== 'running') { estadoTexto('Toque na tela uma vez para ligar o microfone'); window.__micTravado = true; } }
+  else if (window.__micTravado) { window.__micTravado = false; if (estado !== 'ativo') estadoTexto(`Diga "${nomePalavra()}"`); }
+  // microfone tomado por outro app (ligação, YouTube, gravador...): religa sozinho
+  const t = m.stream.getAudioTracks()[0];
+  if (!t || t.readyState === 'ended' || t.muted) { window.__micMudo = (window.__micMudo || 0) + 1; if (window.__micMudo >= 3) reiniciarMicrofone(); }
+  else window.__micMudo = 0;
+}, 1500);
+let reiniciandoMic = false;
+async function reiniciarMicrofone() {
+  if (reiniciandoMic) return; reiniciandoMic = true; window.__micMudo = 0;
+  console.log('religando o microfone');
+  try { const m = window._mic; m?.stream.getTracks().forEach(t => t.stop()); await m?.ctx.close(); } catch {}
+  try { await iniciarMicrofone(); } catch (e) { console.warn('microfone', e); estadoTexto('Microfone ocupado por outro app'); }
+  reiniciandoMic = false;
+}
 
 // ------------------------------------------------------------ orbe animado
 const cv = $('#orbe'), g2 = cv.getContext('2d');
@@ -1293,7 +1323,8 @@ function desenhar() {
   }
   g2.beginPath(); g2.arc(c, c, R * (0.28 + nivelSuave * 0.12), 0, Math.PI * 2);
   g2.fillStyle = `rgba(${cor === '63,210,255' ? '205,245,255' : cor},${0.55 + 0.45 * brilho})`; g2.fill();
-  setTimeout(() => requestAnimationFrame(desenhar), document.hidden ? 1000 : 50);   // ~20 quadros/s: leve para o tablet
+  const parado = estado !== 'ativo' && !falando() && nivelSuave < 0.02;
+  setTimeout(() => requestAnimationFrame(desenhar), document.hidden ? 1000 : parado ? 160 : 50);   // parado: ~6 quadros/s, sobra CPU para ouvir o "Alexa"
 }
 requestAnimationFrame(desenhar);
 }
