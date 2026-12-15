@@ -712,8 +712,8 @@ function configSessao() {
   };
   if (nivel <= 2) {
     c.realtimeInputConfig = { automaticActivityDetection: {
-      startOfSpeechSensitivity: StartSensitivity.START_SENSITIVITY_HIGH,
-      endOfSpeechSensitivity: EndSensitivity.END_SENSITIVITY_HIGH, prefixPaddingMs: 120, silenceDurationMs: 450 } };
+      startOfSpeechSensitivity: StartSensitivity.START_SENSITIVITY_LOW,
+      endOfSpeechSensitivity: EndSensitivity.END_SENSITIVITY_HIGH, prefixPaddingMs: 200, silenceDurationMs: 500 } };
     c.contextWindowCompression = { slidingWindow: {} };
     c.sessionResumption = resumeHandle ? { handle: resumeHandle } : {};
   }
@@ -760,6 +760,7 @@ function aoFechar(e, abriuOk, s) {
     setTimeout(conectar, 1000 * falhasRede); return;
   }
   if (abriuOk) falhasRede = 0;
+  if (/session not found/i.test(motivo) && resumeHandle) { resumeHandle = null; LS.set('as_handle', null); }
   if (!abriuOk) {
     if (resumeHandle) { resumeHandle = null; LS.set('as_handle', null); }      // handle velho
     else if (nivel < 3) { nivel++; LS.set('as_nivel', nivel); }                 // recurso não aceito: tenta mais simples
@@ -826,7 +827,7 @@ function aoMensagem(m, s) {
       if (p.inlineData?.data && /audio/.test(p.inlineData.mimeType || 'audio')) { if (!__aud1) { __aud1 = true; marca('1o_audio'); } tocarPcm(p.inlineData.data); ultimaAtividade = Date.now(); }
     }
     if (sc.turnComplete) { marca('fim_turno'); if (remotoAtual) { const r = remotoAtual; remotoAtual = null; publicar({ tipo: 'resp', id: r.id, texto: r.txt.trim() || 'feito' }); } }
-    if (sc.turnComplete) { descartarAudio = false; ultimaAtividade = Date.now(); novaLegenda = true; }
+    if (sc.turnComplete) { descartarAudio = false; ultimaAtividade = Date.now(); novaLegenda = true; __respondeu = true; }
   }
   if (m.toolCall?.functionCalls?.length) executarFerramentas(m.toolCall.functionCalls, s);
 }
@@ -856,8 +857,9 @@ function aviso(texto) {
 
 // ------------------------------------------------------------ microfone, palavra de ativação e estado
 let estado = 'parado';           // parado | espera | ativo
-let ultimaAtividade = 0, ultimaPalavra = 0, fimPedido = false;
-let detector = null, nivelEntrada = 0;
+let ultimaAtividade = 0, ultimaPalavra = 0, fimPedido = false, __respondeu = false;
+let detector = null, nivelEntrada = 0, portaoAte = 0;
+const ruidoHist = [];
 const preBuffer = [];             // últimos ~480 ms de áudio
 
 function b64(i16) {
@@ -876,8 +878,14 @@ function aoQuadro(f) {
   const D = window.__dbg || (window.__dbg = { n: 0, pico: 0, scoreMax: 0, scores: 0, palavras: 0 }); D.n++; D.nivel = +nivelEntrada.toFixed(3); D.pico = Math.max(D.pico, D.nivel);
   preBuffer.push(f); if (preBuffer.length > 6) preBuffer.shift();
   if (cfg.verificarVoz || cadastroVoz) { bufVoz.push(f); bufVozN += f.length; while (bufVozN - bufVoz[0].length > 16000 * 1.6) bufVozN -= bufVoz.shift().length; }
+  // piso de ruído do ambiente (medido enquanto espera a palavra)
+  if (estado !== 'ativo') { ruidoHist.push(nivelEntrada); if (ruidoHist.length > 60) ruidoHist.shift(); }
   if (estado === 'ativo' && !falando()) {
-    enviarAudio(f);
+    const piso = ruidoHist.length > 10 ? [...ruidoHist].sort((a, b) => a - b)[Math.floor(ruidoHist.length * 0.3)] : 0;
+    const corte = Math.max(0.012, piso * 2.2);
+    const agora = performance.now();
+    if (nivelEntrada >= corte) portaoAte = agora + 450;         // mantém aberto um pouco depois de cada som de voz
+    enviarAudio(agora < portaoAte ? f : new Int16Array(f.length));
     const ag = performance.now();
     if (nivelEntrada > 0.035) { __falou = ag; __fimMarcado = false; }
     else if (__falou && !__fimMarcado && ag - __falou > 500) { __fimMarcado = true; marca('fim_fala'); }
@@ -950,7 +958,7 @@ async function aoPalavra() {
 
 function ativar(comPreBuffer) {
   const jaAtivo = estado === 'ativo';
-  estado = 'ativo'; ultimaAtividade = Date.now(); fimPedido = false; novaLegenda = true;
+  estado = 'ativo'; ultimaAtividade = Date.now(); fimPedido = false; novaLegenda = true; __respondeu = false; portaoAte = performance.now() + 2500;
   bip([660, 990], .09, .18);
   abaixarMusica(true);
   estadoTexto('Ouvindo…');
@@ -970,7 +978,9 @@ const nomePalavra = () => cfg.palavra === 'alexa' ? 'Alexa' : 'Hey Jarvis';
 // fecha a conversa sozinho depois de alguns segundos sem ninguém falar
 setInterval(() => {
   if (estado !== 'ativo' || falando()) return;
-  if (Date.now() - ultimaAtividade > 7000) desativar();
+  let musica = false; try { musica = ytPlayer?.getPlayerState?.() === 1; } catch {}
+  const espera = __respondeu ? (musica ? 1200 : 4000) : 8000;   // antes da 1ª resposta dá tempo de você falar
+  if (Date.now() - ultimaAtividade > espera) desativar();
 }, 250);
 
 let novaLegenda = true, legEu = '', legEle = '';
