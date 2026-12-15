@@ -283,7 +283,7 @@ const salvarCfg = () => LS.set('as_cfg', cfg);
 function abrirConfig() {
   $('#cGemini').value = cfg.geminiKey; $('#cPalavra').value = cfg.palavra; $('#cNomeAss').value = cfg.nomeAss;
   $('#cNome').value = cfg.nome; $('#cCidade').value = cfg.cidade; $('#cVoz').value = cfg.voz;
-  $('#cSens').value = cfg.sens; $('#cGanho').value = cfg.ganho ?? 2.5; $('#cVerif').checked = !!cfg.verificarVoz; $('#cLimVoz').value = cfg.limiarVoz ?? 0.45; mostrarVozes(); $('#cYt').value = cfg.youtubeKey; $('#cModelo').value = cfg.modelo;
+  $('#cSens').value = cfg.sens; $('#cGanho').value = cfg.ganho ?? 2.5; $('#cVerif').checked = !!cfg.verificarVoz; $('#cLimVoz').value = cfg.limiarVoz ?? 0.35; mostrarVozes(); $('#cYt').value = cfg.youtubeKey; $('#cModelo').value = cfg.modelo;
   $('#cCasa').value = cfg.casa; $('#cTrab').value = cfg.trabalho; $('#cWaze').value = cfg.wazeAuto || ''; $('#cCel').value = cfg.celLigar || ''; $('#cZap').value = cfg.zapWebhook || ''; $('#musTotal').textContent = (window.Midia?.total() || 0) + ' música(s)';
   $('#cConh').value = cfg.conhecimento || ''; $('#cTuyaK').value = cfg.tuyaKey || ''; $('#cTuyaS').value = cfg.tuyaSecret || ''; $('#cTuyaR').value = cfg.tuyaRegiao || 'us'; $('#cAuto').checked = cfg.autoCarro;
   const sp = LS.get('as_splash', ''); $('#prevSplash').src = sp || ''; $('#prevSplash').style.display = sp ? 'block' : 'none';
@@ -589,6 +589,9 @@ const DECL = {
   controlar_pc_sala: S('Controla o computador "PC sala" do usuário pela internet (quando ele disser "PC sala", "no computador", "no PC") e a TV DA SALA, que está ligada nesse PC com o app MaxPlayer (IPTV). TV: "liga a TV" / "TV da sala" = acao ligar_tv. "Coloca no canal X" / "bota na Globo" = acao tv_canal, detalhe = trecho do nome do canal como aparece na lista do MaxPlayer (prefira a versão FHD). Exemplos: Globo Goiânia = "Anhanguera Goiânia FHD"; SBT Goiás = "GO | SBT FHD"; Record Goiás = "GO | Record"; Band = "Band"; ESPN = "ESPN FHD"; SporTV = "SporTV FHD"; Premiere = "Premiere"; Globo News = "Globo News". "Desliga a TV" = acao desligar_tv. Se ele disser "TV aqui" ou "TV no tablet", NÃO use esta ferramenta: use tv_no_tablet. Outras ações: abrir (programa), site, pesquisar, youtube, volume_subir, volume_descer, mudo, play, proxima, anterior, bloquear, status.', { acao: str('Uma das ações: ligar_tv, tv_canal, desligar_tv, abrir, site, pesquisar, youtube, volume_subir, volume_descer, mudo, play, proxima, anterior, bloquear, status.'), detalhe: str('Nome do canal, do programa, endereço do site, o que pesquisar, ou quantos passos de volume.') }, ['acao']),
   tv_no_tablet: S('Abre a TV (app MaxPlayer) AQUI no tablet, quando ele pedir "TV aqui" ou "TV no tablet".', { canal: str('Canal pedido, se houver.') }, []),
   comandar_outro_aparelho: S('Manda um pedido para a outra Alexa do usuário (a do tablet de casa, ou a do celular) pela internet, e devolve a resposta dela. Use quando o usuário pedir algo para "a Alexa de casa", "o tablet", "a sala", ou algo que só o outro aparelho faz (tocar música lá, timer lá, luzes, falar algo lá).', { pedido: str('O pedido, em uma frase, como o usuário falaria para ela.') }, ['pedido']),
+  cadastrar_voz: S('Começa o cadastro da voz de uma pessoa, para a Alexa só obedecer vozes cadastradas. Use em "cadastra a minha voz", "adiciona a voz da Maria". Depois de chamar, diga só: "Pode falar o meu nome quatro vezes, com uma pausa entre elas" e mais nada.', { nome: str('Nome da pessoa. Se ele disser "minha voz", use Thiago.') }, ['nome']),
+  apagar_voz: S('Remove uma pessoa das vozes cadastradas.', { nome: str('Nome da pessoa.') }, ['nome']),
+  trava_de_voz: S('Liga ou desliga a trava que só obedece vozes cadastradas, ou lista quem está cadastrado.', { acao: { type: Type.STRING, enum: ['ligar', 'desligar', 'listar'] } }, ['acao']),
   encerrar_conversa: S('Encerra a conversa e volta a esperar a palavra de ativação. Use quando o usuário agradecer ou disser que é só isso.'),
 };
 const lista = n => { const k = (n || 'compras').toLowerCase().replace(/^lista (de )?/, ''); listas[k] ||= []; return k; };
@@ -735,6 +738,9 @@ const FUNCOES = {
     publicar({ tipo: 'pc', id, acao: 'tv_tablet', detalhe: canal || '' });
     return new Promise(ok => { esperando.set(id, ok); setTimeout(() => { if (esperando.delete(id)) ok('Não consegui abrir a TV no tablet agora (o PC precisa estar ligado).'); }, 20000); });
   },
+  cadastrar_voz: ({ nome }) => { iniciarCadastro(String(nome || 'Thiago').trim()); return `Cadastro de ${nome} aberto. Peça para a pessoa falar a palavra de ativação quatro vezes, com uma pausa entre elas.`; },
+  apagar_voz: ({ nome }) => { const a = vozes(), b = a.filter(v => v.nome.toLowerCase() !== String(nome).toLowerCase().trim()); if (a.length === b.length) return `Não achei ${nome}. Cadastrados: ${a.map(v => v.nome).join(', ') || 'ninguém'}.`; LS.set('as_vozes', b); mostrarVozes(); return `Voz de ${nome} removida.` + (b.length ? '' : ' Não sobrou ninguém cadastrado: a trava fica sem efeito até cadastrar de novo.'); },
+  trava_de_voz: ({ acao }) => { if (acao !== 'listar') { cfg.verificarVoz = acao === 'ligar'; salvarCfg(); } const l = vozes().map(v => v.nome).join(', ') || 'ninguém'; return `Trava de voz ${cfg.verificarVoz ? 'ligada' : 'desligada'}. Cadastrados: ${l}.`; },
   encerrar_conversa: () => { fimPedido = true; if (!falando()) setTimeout(() => { if (!falando()) { fimPedido = false; desativar(); } }, 1200); return 'ok'; },
 };
 
@@ -838,7 +844,7 @@ window.__lat = []; let __t0 = 0, __aud1 = false, __in1 = false;
 function marca(ev) { const t = Math.round(performance.now()); window.__lat.push(ev + '@' + t + (__t0 ? ' +' + (t - __t0) + 'ms' : '')); if (window.__lat.length > 60) window.__lat.shift(); }
 let __falou = 0, __fimMarcado = true, fimFalaEla = 0;
 setInterval(() => { if (falando()) fimFalaEla = Date.now(); }, 200);
-function inicioTurno(ev) { __t0 = Math.round(performance.now()); __aud1 = false; __in1 = false; __falou = 0; __fimMarcado = true; marca(ev + (pronto ? '' : '(desconectado)')); }
+function inicioTurno(ev) { if (ev === 'texto') rejeitado = false; __t0 = Math.round(performance.now()); __aud1 = false; __in1 = false; __falou = 0; __fimMarcado = true; marca(ev + (pronto ? '' : '(desconectado)')); }
 // mantém a conexão com o Google viva (ele derruba sessões paradas): manda 40 ms de silêncio a cada 8 s
 setInterval(() => { if (pronto && session && estado !== 'ativo') { try { session.sendRealtimeInput({ audio: { data: b64(new Int16Array(640)), mimeType: 'audio/pcm;rate=16000' } }); } catch {} } }, 8000);
 // ------------------------------------------------------------ ligação entre aparelhos (tablet <-> celular), funciona no 4G
@@ -863,7 +869,7 @@ function ouvirCanal() {
     if (m.tipo === 'resp' && esperando.has(m.id)) { const ok = esperando.get(m.id); esperando.delete(m.id); ok('Resposta do outro aparelho: ' + m.texto); }
     if (m.tipo === 'cmd') {
       if (!pronto || !session) { publicar({ tipo: 'resp', id: m.id, texto: 'A Alexa daqui ainda está conectando.' }); return; }
-      remotoAtual = { id: m.id, txt: '' }; ultimaAtividade = Date.now(); novaLegenda = true; legenda('(pelo celular) ' + m.texto, 'eu');
+      rejeitado = false; remotoAtual = { id: m.id, txt: '' }; ultimaAtividade = Date.now(); novaLegenda = true; legenda('(pelo celular) ' + m.texto, 'eu');
       try { session.sendClientContent({ turns: [{ role: 'user', parts: [{ text: '[Pedido feito pelo usuário a distância, pelo celular] ' + m.texto }] }], turnComplete: true }); } catch {}
     }
   };
@@ -882,6 +888,10 @@ function aoMensagem(m, s) {
   }
   if (m.goAway && estado !== 'ativo') { try { s.close(); } catch {} }
   const sc = m.serverContent;
+  if (rejeitado) {
+    if (m.toolCall?.functionCalls?.length) { try { s.sendToolResponse({ functionResponses: m.toolCall.functionCalls.map(c => ({ id: c.id, name: c.name, response: { result: 'Cancelado: a voz não é de uma pessoa cadastrada. Não faça nada e não responda.' } })) }); } catch {} return; }
+    if (sc) { if (sc.turnComplete || sc.interrupted) rejeitado = false; return; }
+  }
   if (sc) {
     if (sc.interrupted) { pararFala(); descartarAudio = false; }
     if (sc.inputTranscription?.text && !__in1) { __in1 = true; marca('ouviu'); }
@@ -964,10 +974,10 @@ function aoQuadro(f) {
       else if (!vozTeve && preTeveVoz && dur > 1500) fecharTurno('buffer');      // falou tudo junto com o "Alexa"
       else if (!vozTeve && dur > 6500) { fecharTurno('vazio'); desativar(); }    // chamou e não falou nada
       else if (dur > 15000) fecharTurno('max');
-    } else if (__respondeu && Date.now() - fimFalaEla > 500) {
+    } else if (__respondeu && !cadastroVoz && Date.now() - fimFalaEla > 500) {
       // depois da resposta: se você voltar a falar, continua a conversa sem precisar dizer "Alexa"
       seguidos = nivelEntrada >= corte * 1.8 ? seguidos + 1 : 0;   // barulho solto não reabre a conversa
-      if (seguidos >= 4) { seguidos = 0; abrirTurno(preBuffer.slice(-9), false); turnoSeguido = true; }
+      if (seguidos >= 4) { seguidos = 0; abrirTurno(preBuffer.slice(-9), false); turnoSeguido = true; vigiarVoz(1100); }
     }
   }
   if (detector) detector.push(f);
@@ -1002,43 +1012,81 @@ function spkWorker() {
 function embAgora() {
   const tot = new Int16Array(bufVozN); let o = 0; for (const f of bufVoz) { tot.set(f, o); o += f.length; }
   const id = ++spkSeq; spkWorker().postMessage({ tipo: 'emb', id, buf: tot.buffer }, [tot.buffer]);
-  return new Promise(ok => { spkEsp.set(id, ok); setTimeout(() => { if (spkEsp.delete(id)) ok({ tipo: 'erro', msg: 'tempo' }); }, 6000); });
+  return new Promise(ok => { spkEsp.set(id, ok); setTimeout(() => { if (spkEsp.delete(id)) ok({ tipo: 'erro', msg: 'tempo' }); }, 9000); });
 }
 const cos = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; };
+let gravandoAmostra = false;
 async function cadastrarAmostra() {
-  const r = await embAgora(); if (r.tipo !== 'emb') { estadoTexto('Erro no cadastro: ' + r.msg); cadastroVoz = null; return; }
-  cadastroVoz.amostras.push(Array.from(r.emb)); bip([880], .08, .2);
-  if (cadastroVoz.amostras.length < 4) { estadoTexto(`Cadastro de ${cadastroVoz.nome}: diga "${nomePalavra()}" de novo (${cadastroVoz.amostras.length + 1}/4)`); return; }
-  const media = new Array(512).fill(0); for (const a of cadastroVoz.amostras) a.forEach((x, i) => media[i] += x);
-  const n = Math.sqrt(media.reduce((s, x) => s + x * x, 0)) || 1;
-  const lista = vozes().filter(v => v.nome !== cadastroVoz.nome); lista.push({ nome: cadastroVoz.nome, emb: media.map(x => x / n) });
-  LS.set('as_vozes', lista); estadoTexto(`Voz de ${cadastroVoz.nome} cadastrada.`); bip([660, 990], .1, .2);
-  cadastroVoz = null; mostrarVozes(); setTimeout(() => estadoTexto(`Diga "${nomePalavra()}"`), 2500);
+  if (gravandoAmostra) return; gravandoAmostra = true;
+  const c = cadastroVoz; bip([880], .08, .2); c.ate = Date.now() + 45000;
+  const r = await embAgora(); gravandoAmostra = false;
+  if (cadastroVoz !== c) return;
+  if (r.tipo !== 'emb') { estadoTexto('Não gravou, repita: diga "' + nomePalavra() + '"'); return; }
+  // amostra muito diferente das outras (barulho ou outra pessoa): pede de novo
+  if (c.amostras.length) { const m = c.amostras.reduce((t, x) => t + cos(x, r.emb), 0) / c.amostras.length; if (m < 0.3) { bip([300], .2, .2); estadoTexto(`Ficou com ruído. Diga "${nomePalavra()}" de novo (${c.amostras.length + 1}/4)`); if (++c.ruins >= 4) { c.amostras = [Array.from(r.emb)]; c.ruins = 0; } return; } }
+  c.amostras.push(Array.from(r.emb));
+  if (c.amostras.length < 4) { estadoTexto(`Cadastro de ${c.nome}: diga "${nomePalavra()}" de novo (${c.amostras.length + 1}/4)`); return; }
+  const media = new Array(512).fill(0); for (const a of c.amostras) a.forEach((x, i) => media[i] += x);
+  const n = Math.sqrt(media.reduce((t, x) => t + x * x, 0)) || 1;
+  const lista = vozes().filter(v => v.nome.toLowerCase() !== c.nome.toLowerCase()); lista.push({ nome: c.nome, emb: media.map(x => x / n) });
+  LS.set('as_vozes', lista); cfg.verificarVoz = true; cfg.limiarVoz = 0.35; salvarCfg();
+  cadastroVoz = null; mostrarVozes(); bip([660, 990], .1, .2); estadoTexto(`Voz de ${c.nome} cadastrada. Só obedeço quem está na lista.`);
+  setTimeout(() => { if (estado !== 'ativo') estadoTexto(`Diga "${nomePalavra()}"`); }, 4000);
+}
+function iniciarCadastro(nome) {
+  bufVoz.length = 0; bufVozN = 0; spkWorker().postMessage({ tipo: 'init' });
+  const c = cadastroVoz = { nome, amostras: [], ruins: 0, ate: Date.now() + 60000 };
+  const t = setInterval(() => { if (cadastroVoz !== c) clearInterval(t); else if (Date.now() > c.ate) { clearInterval(t); cadastroVoz = null; estadoTexto('Cadastro cancelado (demorou).'); } }, 1000);
+  estadoTexto(`Cadastro de ${nome}: diga "${nomePalavra()}" (1/4)`);
 }
 $('#bCadVoz').onclick = () => {
   const nome = (prompt('Nome de quem vai cadastrar a voz:') || '').trim(); if (!nome) return;
   if (!iniciado) { alert('Toque em Iniciar primeiro.'); return; }
-  bufVoz.length = 0; bufVozN = 0; spkWorker();
-  cadastroVoz = { nome, amostras: [] }; $('#config').classList.remove('on');
-  estadoTexto(`Cadastro de ${nome}: diga "${nomePalavra()}" normalmente (1/4)`);
+  $('#config').classList.remove('on'); iniciarCadastro(nome);
 };
 $('#bApagaVoz').onclick = () => { if (confirm('Apagar todas as vozes cadastradas?')) { LS.set('as_vozes', []); mostrarVozes(); } };
 
+// confere a voz ENQUANTO a pessoa fala o pedido (leva ~2 s no tablet), para não atrasar a resposta
+let turnoVoz = null, rejeitado = false, seqVoz = 0;
+const travaVoz = () => cfg.verificarVoz && vozes().length > 0;
+const limiteVoz = () => Math.min(cfg.limiarVoz ?? 0.35, 0.7);
+async function notaVoz() {
+  const r = await embAgora();
+  if (r.tipo !== 'emb') { marca('voz_erro ' + r.msg); return 1; }      // falha técnica: não tranca o dono para fora
+  const n = Math.max(...vozes().map(v => cos(r.emb, v.emb))); marca('voz ' + n.toFixed(2)); window.__dbg && (window.__dbg.voz = +n.toFixed(2)); return n;
+}
+async function conferirVoz(espera) {
+  const lim = limiteVoz();
+  if (espera) await new Promise(r => setTimeout(r, espera));
+  let n = await notaVoz();
+  if (n < lim && n > lim - 0.15) n = Math.max(n, await notaVoz());      // ficou na dúvida: confere de novo com o resto da frase
+  return n >= lim;
+}
+function vozRecusada(seq) {
+  if (seq !== seqVoz) return;
+  marca('voz_recusada'); rejeitado = true; pararFala();
+  turnoVoz = null;
+  if (turnoAberto) { turnoAberto = false; }
+  enviarCtl({ activityEnd: {} });                                       // encerra o trecho no servidor; a resposta é ignorada
+  if (estado === 'ativo') { estado = 'espera'; abaixarMusica(false); }
+  $('#legenda').innerHTML = ''; estadoTexto('Voz não cadastrada');
+  setTimeout(() => { if (estado !== 'ativo') estadoTexto(`Diga "${nomePalavra()}"`); }, 2000);
+}
+function vigiarVoz(espera) {
+  turnoVoz = null; const seq = ++seqVoz; if (!travaVoz()) return;
+  const p = conferirVoz(espera).catch(() => true); turnoVoz = p;
+  p.then(ok => { if (!ok) vozRecusada(seq); });
+}
 async function aoPalavra() {
   if (cadastroVoz) { cadastrarAmostra(); return; }
-  if (cfg.verificarVoz && vozes().length) {
-    const r = await embAgora();
-    if (r.tipo === 'emb') {
-      const melhor = Math.max(...vozes().map(v => cos(r.emb, v.emb)));
-      marca('voz ' + melhor.toFixed(2));
-      if (melhor < (cfg.limiarVoz ?? 0.45)) { estadoTexto('Voz não reconhecida'); setTimeout(() => { if (estado !== 'ativo') estadoTexto(`Diga "${nomePalavra()}"`); }, 2000); return; }
-    }
+  if (semInternet()) {
+    if (travaVoz() && !(await conferirVoz(0).catch(() => true))) { estadoTexto('Voz não cadastrada'); setTimeout(() => { if (estado !== 'ativo') estadoTexto(`Diga "${nomePalavra()}"`); }, 2000); return; }
+    if (alarmeTocando()) pararAlarme(); ouvirOffline(); return;
   }
-  if (semInternet()) { if (alarmeTocando()) pararAlarme(); ouvirOffline(); return; }
   inicioTurno('palavra');
   if (alarmeTocando()) pararAlarme();
   if (falando()) { pararFala(); descartarAudio = true; }
-  ativar(true);
+  ativar(true); vigiarVoz(0);
 }
 
 function abrirTurno(pre, temVoz) {
@@ -1053,7 +1101,9 @@ function abrirTurno(pre, temVoz) {
 function fecharTurno(motivo) {
   if (!turnoAberto) return;
   turnoAberto = false; ultimaAtividade = Date.now();
-  enviarCtl({ activityEnd: {} });
+  const pv = turnoVoz; turnoVoz = null; const seq = seqVoz;
+  if (pv) pv.then(ok => { if (ok && seq === seqVoz) { rejeitado = false; enviarCtl({ activityEnd: {} }); } });
+  else { rejeitado = false; enviarCtl({ activityEnd: {} }); }
   marca('fechou_' + motivo);
   if (motivo !== 'vazio') estadoTexto('Pensando…');
 }
@@ -1158,7 +1208,7 @@ async function carregarPalavra() {
 $('#orbe').onclick = () => {
   if (!iniciado) return;
   if (alarmeTocando()) { pararAlarme(); return; }
-  if (estado === 'ativo') { pararFala(); desativar(); } else ativar(false);
+  if (estado === 'ativo') { pararFala(); desativar(); } else { seqVoz++; turnoVoz = null; rejeitado = false; ativar(false); }
 };
 document.addEventListener('click', () => { if (alarmeTocando()) pararAlarme(); });
 
@@ -1182,6 +1232,7 @@ $('#bIniciar').onclick = async () => {
     iniciado = true;
     conectar();
     await carregarPalavra();
+    if (cfg.verificarVoz) setTimeout(() => spkWorker().postMessage({ tipo: 'init' }), 3000);
   } catch (e) {
     console.error(e);
     $('#inicio').classList.add('on');

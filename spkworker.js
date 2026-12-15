@@ -56,7 +56,7 @@ self.onmessage = async e => {
   const m = e.data;
   try {
     if (!sess) sess = await ort.InferenceSession.create(base + 'modelos/voz_campp.onnx', { executionProviders: ['wasm'] });
-    if (m.tipo === 'init') { self.postMessage({ tipo: 'pronto' }); return; }
+    if (m.tipo === 'init') { const { feats, nFr } = fbank(new Float32Array(25600).fill(1)); await sess.run({ feats: new ort.Tensor('float32', feats, [1, nFr, 80]) }); self.postMessage({ tipo: 'pronto' }); return; }
     const sig = Float32Array.from(new Int16Array(m.buf));
     const { feats, nFr } = fbank(sig);
     const r = await sess.run({ feats: new ort.Tensor('float32', feats, [1, nFr, 80]) });
