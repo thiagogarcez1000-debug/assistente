@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Assistente de voz</title>
+<title>Alexa</title>
 <meta name="theme-color" content="#060b12">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icone-192.png">
@@ -985,7 +985,7 @@ $('#orbe').onclick = () => {
 document.addEventListener('click', () => { if (alarmeTocando()) pararAlarme(); });
 
 let travaTela = null;
-async function manterTelaLigada() { try { travaTela = await navigator.wakeLock?.request('screen'); } catch {} }
+async function manterTelaLigada() { if (cfg.aparelho === 'celular') return; try { travaTela = await navigator.wakeLock?.request('screen'); } catch {} }
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') { manterTelaLigada(); outCtx?.resume(); window._mic?.ctx.resume(); if (iniciado && !pronto) conectar(); }
 });

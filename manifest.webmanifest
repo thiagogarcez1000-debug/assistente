@@ -1,6 +1,6 @@
 {
-  "name": "Assistente de voz",
-  "short_name": "Assistente",
+  "name": "Alexa",
+  "short_name": "Alexa",
   "description": "Assistente de voz em português: Alexa + JARVIS, com Gemini em tempo real.",
   "start_url": "./",
   "scope": "./",
