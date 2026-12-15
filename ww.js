@@ -6,6 +6,7 @@
   const CHUNK = 1280;          // 80 ms a 16 kHz
   const MEL_CTX = 160 * 3;     // contexto extra para o melspectrograma
   const MEL_WIN = 76;          // quadros de mel por embedding
+  const FORMAS = {"c0": [1, 32], "c1": [24, 32], "c2": [48, 16], "c3": [48, 16], "c4": [72, 8], "c5": [72, 8], "c6": [96, 4], "c7": [96, 4], "c8": [96, 2], "c9": [96, 2], "c10": [96, 1]};   // [canais, faixas] de cada memória
   const N_EMB = 16;            // embeddings por decisão
 
   class WakeWord {
@@ -13,7 +14,7 @@
       const o = { executionProviders: ['wasm'], graphOptimizationLevel: 'all', ...opts };
       const [mel, emb, kw] = await Promise.all([
         ort.InferenceSession.create(base + 'melspectrogram.onnx', o),
-        ort.InferenceSession.create(base + 'embedding_model.onnx', o),
+        ort.InferenceSession.create(base + 'embedding_stream.onnx', o),
         ort.InferenceSession.create(modelPath, o),
       ]);
       return new WakeWord(ort, mel, emb, kw);
@@ -29,6 +30,11 @@
       this.raw = new Float32Array(0);                 // áudio recente (para contexto do mel)
       this.melBuf = [];                               // quadros de mel [32]
       for (let i = 0; i < MEL_WIN; i++) this.melBuf.push(new Float32Array(32).fill(1));
+      this.cache = {};                                // memória das convoluções (modelo em fluxo: só calcula o pedaço novo)
+      for (const n of this.emb.inputNames.slice(1)) {
+        const [c, f] = FORMAS[n]; this.cache[n] = new this.ort.Tensor('float32', new Float32Array(c * 2 * f), [1, c, 2, f]);
+      }
+      this.aquec = 12;                                // blocos até a memória encher de som real
       this.embBuf = [];                               // embeddings [96]
       this.pending = new Int16Array(0);
       this.busy = Promise.resolve(0);
@@ -69,15 +75,17 @@
         for (let k = 0; k < 32; k++) fr[k] = m.data[t * 32 + k] / 10 + 2;
         this.melBuf.push(fr);
       }
-      if (this.melBuf.length > 970) this.melBuf.splice(0, this.melBuf.length - 970);
+      if (this.melBuf.length > 80) this.melBuf.splice(0, this.melBuf.length - 80);
 
-      // 2) embedding dos últimos 76 quadros
-      const win = new Float32Array(MEL_WIN * 32);
-      const ini = this.melBuf.length - MEL_WIN;
-      for (let t = 0; t < MEL_WIN; t++) win.set(this.melBuf[ini + t], t * 32);
-      const eOut = await this.emb.run({ input_1: new T('float32', win, [1, MEL_WIN, 32, 1]) });
+      // 2) embedding em fluxo: só os 8 quadros novos (resultado idêntico ao da janela de 76, bem mais leve)
+      if (frames !== 8) return 0;                     // primeiros blocos ainda sem contexto
+      const win = new Float32Array(8 * 32);
+      for (let t = 0; t < 8; t++) win.set(this.melBuf[this.melBuf.length - 8 + t], t * 32);
+      const eOut = await this.emb.run({ [this.emb.inputNames[0]]: new T('float32', win, [1, 8, 32, 1]), ...this.cache });
+      for (const n in this.cache) this.cache[n] = eOut['n' + n];
+      if (this.aquec > 0) { this.aquec--; return 0; }
       this.embBuf.push(Float32Array.from(eOut[this.emb.outputNames[0]].data));
-      if (this.embBuf.length > 120) this.embBuf.shift();
+      if (this.embBuf.length > N_EMB) this.embBuf.shift();
       if (this.embBuf.length < N_EMB) return 0;
 
       // 3) classificador da palavra

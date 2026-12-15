@@ -216,6 +216,9 @@ body.painel #musica{left:18px;bottom:14px;width:210px;z-index:5;border-color:var
   }
   const A0 = Math.PI * 0.75, A1 = Math.PI * 2.25;
   function mostrador(g, val, max, opt) {
+    // só redesenha quando algo mudou (parado, o painel quase não gasta processador)
+    const chave = [g.canvas.width, g.canvas.height, (val / max).toFixed(3), opt.txt, opt.rodape, cfgP.tema, max, document.fonts?.status].join('|');
+    if (g.__chave === chave) return; g.__chave = chave;
     const W = g.canvas.width, H = g.canvas.height, cx = W / 2, cy = H * 0.53, r = Math.min(W * 0.46, H * 0.47), t = tema();
     g.clearRect(0, 0, W, H); g.lineCap = 'butt';
     // trilho de segmentos (estilo LED)
@@ -244,6 +247,7 @@ body.painel #musica{left:18px;bottom:14px;width:210px;z-index:5;border-color:var
     if (opt.rodape) { g.fillStyle = '#8b93a3'; g.font = `600 ${Math.round(r * 0.1)}px Rajdhani,sans-serif`; g.fillText(opt.rodape, cx, cy + r * 0.62); }
   }
   function forcaG(g) {
+    g.__chave = '';
     const W = g.canvas.width, H = g.canvas.height, cx = W / 2, cy = H * 0.5, r = Math.min(W, H) * 0.34, t = tema();
     g.clearRect(0, 0, W, H);
     g.strokeStyle = '#1f222b'; g.lineWidth = 2;
@@ -261,7 +265,7 @@ body.painel #musica{left:18px;bottom:14px;width:210px;z-index:5;border-color:var
 
   const RUMOS = ['N', 'NE', 'L', 'SE', 'S', 'SO', 'O', 'NO'];
   const p2 = n => String(n).padStart(2, '0');
-  let quadro = 0;
+  let quadro = 0, ultTextos = 0;
   function desenhar() {
     if (!aberto) return;
     quadro++;
@@ -273,7 +277,7 @@ body.painel #musica{left:18px;bottom:14px;width:210px;z-index:5;border-color:var
     if (D.rpm != null) { D.rpmVis += (D.rpm - D.rpmVis) * 0.4; mostrador(g2, D.rpmVis / 1000, 8, { div: 8, rot: k => String(k), txt: (D.rpmVis / 1000).toFixed(1).replace('.', ','), un: 'RPM ×1000', verm: 0.8 }); }
     else if (cfgP.direita !== 'mapa') forcaG(g2);
     if (cfgP.full) $('#pvmV').textContent = Math.round(D.kmhVis);
-    if (quadro % 3 === 0) textos();
+    if (Date.now() - ultTextos > 700) { ultTextos = Date.now(); textos(); }
     const parado = v < 1 && Math.abs(D.kmhVis - v) < 0.5;
     setTimeout(() => requestAnimationFrame(desenhar), parado ? 250 : 80);
   }
@@ -287,7 +291,7 @@ body.painel #musica{left:18px;bottom:14px;width:210px;z-index:5;border-color:var
     $('#pcObd').textContent = OBD.ligado ? 'OBD ' + OBD.nome : 'OBD';
     const con = $('#conexao'); $('#pcNet').classList.toggle('ok', !!con && con.classList.contains('ok'));
     $('#pEstado').textContent = ($('#estado')?.textContent || 'Alexa');
-    const leg = $('#legenda')?.innerText.trim(); if (leg) $('#pLeg').textContent = leg.split('\n').slice(-2).join(' ');
+    const leg = $('#legenda')?.textContent.trim(); if (leg) $('#pLeg').textContent = leg;
     $('#pMic').style.width = Math.min(100, (window.__dbg?.nivel || 0) * 140) + '%';
     const km = viagem.km, h = viagem.seg / 3600;
     $('#tKm').innerHTML = `${km.toFixed(1).replace('.', ',')}<small>km</small>`;
@@ -303,7 +307,7 @@ body.painel #musica{left:18px;bottom:14px;width:210px;z-index:5;border-color:var
     }
     const mus = $('#musica')?.classList.contains('on') ? $('#musTit')?.textContent : '';
     $('#pTocando').innerHTML = mus ? `Tocando: <b>${mus.replace(/[<>&]/g, '')}</b>` : '';
-    const prox = document.querySelector('#agendaUl li'); $('#pProx').textContent = prox ? prox.innerText.replace(/\s+/g, ' ').slice(0, 60) : '';
+    const prox = document.querySelector('#agendaUl li'); $('#pProx').textContent = prox ? prox.textContent.replace(/\s+/g, ' ').slice(0, 60) : '';
   }
 
   // ---------------------------------------------------------------- abrir / fechar / comandos

@@ -3,7 +3,7 @@ importScripts('ort/ort.wasm.min.js', 'ww.js');
 const base = new URL('./', self.location.href).href;
 ort.env.wasm.wasmPaths = base + 'ort/';
 ort.env.wasm.numThreads = 1;
-let det = null, fila = 0;
+let det = null, fila = 0, descartes = 0;
 self.onmessage = async e => {
   const m = e.data;
   if (m.tipo === 'init') {
@@ -12,9 +12,10 @@ self.onmessage = async e => {
     return;
   }
   if (m.tipo === 'audio' && det) {
-    if (fila > 3) return;                 // aparelho atrasado: descarta para não acumular atraso
+    if (fila > 14) { descartes++; return; }   // engasgo de até ~1 s: guarda e recupera, sem picotar a voz
     fila++;
-    try { const s = await det.push(new Int16Array(m.buf)); self.postMessage({ tipo: 'score', s }); }
+    const t = performance.now();
+    try { const s = await det.push(new Int16Array(m.buf)); self.postMessage({ tipo: 'score', s, ms: performance.now() - t, descartes }); }
     catch {} finally { fila--; }
   }
 };

@@ -888,8 +888,10 @@ function aoMensagem(m, s) {
     if (sc.inputTranscription?.text) { ultimaAtividade = Date.now(); legenda(sc.inputTranscription.text, 'eu'); }
     if (sc.outputTranscription?.text) { legenda(sc.outputTranscription.text, 'ele'); if (remotoAtual) remotoAtual.txt += sc.outputTranscription.text; }
     for (const p of sc.modelTurn?.parts || []) {
-      if (p.inlineData?.data && /audio/.test(p.inlineData.mimeType || 'audio')) { if (!__aud1) { __aud1 = true; marca('1o_audio'); } tocarPcm(p.inlineData.data); ultimaAtividade = Date.now(); }
+      if (p.inlineData?.data && /audio/.test(p.inlineData.mimeType || 'audio')) { if (!__aud1) { __aud1 = true; marca('1o_audio'); } tocarPcm(p.inlineData.data); teveResposta = true; ultimaAtividade = Date.now(); }
     }
+    // era só conversa do ambiente (ela não respondeu nada): volta a esperar "Alexa"
+    if (sc.turnComplete && turnoSeguido && !teveResposta && !turnoAberto) desativar();
     if (sc.turnComplete) { marca('fim_turno'); if (remotoAtual) { const r = remotoAtual; remotoAtual = null; publicar({ tipo: 'resp', id: r.id, texto: r.txt.trim() || 'feito' }); } }
     if (sc.turnComplete) { guardarQA(legEu, legEle); descartarAudio = false; ultimaAtividade = Date.now(); novaLegenda = true; __respondeu = true; if (estado === 'ativo' && !turnoAberto) estadoTexto('Pode continuar…'); }
   }
@@ -925,6 +927,7 @@ let ultimaAtividade = 0, ultimaPalavra = 0, fimPedido = false, __respondeu = fal
 let detector = null, nivelEntrada = 0, portaoAte = 0;
 const ruidoHist = [];
 const preBuffer = [], preNivel = []; // últimos ~2 s de áudio (pega a pergunta inteira mesmo falando 'Alexa, que horas são' de uma vez)
+let turnoSeguido = false, teveResposta = false;
 let turnoAberto = false, turnoT0 = 0, vozUlt = 0, vozTeve = false, preTeveVoz = false, seguidos = 0;
 
 function b64(i16) {
@@ -951,20 +954,20 @@ function aoQuadro(f) {
   if (estado !== 'ativo') { ruidoHist.push(nivelEntrada); if (ruidoHist.length > 60) ruidoHist.shift(); }
   if (estado === 'ativo' && !falando()) {
     const piso = ruidoHist.length > 10 ? [...ruidoHist].sort((a, b) => a - b)[Math.floor(ruidoHist.length * 0.3)] : 0.002;
-    const corte = Math.max(0.03, piso * 3);
+    const corte = Math.max(0.03, piso * 2.5);
     const ag = performance.now();
     if (turnoAberto) {
       enviarAudio(f);
       const dur = ag - turnoT0;
       if (dur > 350 && nivelEntrada >= corte) { vozUlt = ag; if (!vozTeve) marca('voz'); vozTeve = true; }
-      if (vozTeve && ag - vozUlt > 800 && dur > 1500) fecharTurno('fim');        // você parou de falar
-      else if (!vozTeve && preTeveVoz && dur > 2200) fecharTurno('buffer');      // falou tudo junto com o "Alexa"
+      if (vozTeve && ag - vozUlt > 600 && dur > 900) fecharTurno('fim');        // você parou de falar
+      else if (!vozTeve && preTeveVoz && dur > 1500) fecharTurno('buffer');      // falou tudo junto com o "Alexa"
       else if (!vozTeve && dur > 6500) { fecharTurno('vazio'); desativar(); }    // chamou e não falou nada
       else if (dur > 15000) fecharTurno('max');
     } else if (__respondeu && Date.now() - fimFalaEla > 500) {
       // depois da resposta: se você voltar a falar, continua a conversa sem precisar dizer "Alexa"
-      seguidos = nivelEntrada >= corte * 1.4 ? seguidos + 1 : 0;
-      if (seguidos >= 2) { seguidos = 0; abrirTurno(preBuffer.slice(-5), false); }
+      seguidos = nivelEntrada >= corte * 1.8 ? seguidos + 1 : 0;   // barulho solto não reabre a conversa
+      if (seguidos >= 4) { seguidos = 0; abrirTurno(preBuffer.slice(-9), false); turnoSeguido = true; }
     }
   }
   if (detector) detector.push(f);
@@ -976,8 +979,10 @@ function aoScore(score) {
   if (score < (tocando ? limiar() * 0.6 : limiar())) return;
   if (D) D.palavras++;
   // já está ouvindo, ou ela mesma está falando (o alto-falante "diz Alexa" no microfone): ignora.
-  // Para interromper a resposta, toque na bolinha.
-  if (estado === 'ativo' || falando() || Date.now() - fimFalaEla < 1200) return;
+  // Também dá para interromper tocando na bolinha.
+  const elaFalando = falando() || Date.now() - fimFalaEla < 1200;
+  // dá para interromper dizendo "Alexa" bem claro, desde que ela mesma não tenha dito o próprio nome
+  if (elaFalando ? (score < 0.9 || /alexa|jarvis/i.test(legEle)) : (estado === 'ativo' && turnoAberto)) return;
   if (Date.now() - ultimaPalavra < 1500) return;
   ultimaPalavra = Date.now();
   aoPalavra();
@@ -1038,7 +1043,7 @@ async function aoPalavra() {
 
 function abrirTurno(pre, temVoz) {
   if (turnoAberto) return;
-  turnoAberto = true; turnoT0 = performance.now(); vozTeve = false; vozUlt = 0; preTeveVoz = !!temVoz;
+  turnoAberto = true; turnoSeguido = false; teveResposta = false; turnoT0 = performance.now(); vozTeve = false; vozUlt = 0; preTeveVoz = !!temVoz;
   ultimaAtividade = Date.now(); __respondeu = false;
   enviarCtl({ activityStart: {} });
   for (const f of pre) enviarAudio(f);
@@ -1093,12 +1098,23 @@ function estadoTexto(t) { $('#estado').textContent = t; }
 
 const WORKLET = `
 class Pcm16 extends AudioWorkletProcessor {
-  constructor(){ super(); this.r = sampleRate / 16000; this.acc = 0; this.buf = new Int16Array(1280); this.n = 0; }
+  constructor(o){ super(); this.r = sampleRate / 16000; this.acc = 0; this.buf = new Int16Array(1280); this.n = 0;
+    // volume automático: aproxima a voz de quem fala longe sem estourar quem fala perto
+    this.max = (o.processorOptions && o.processorOptions.max) || 8; this.g = 2; this.voz = 0.05; this.ruido = 0.002; this.soma = 0; this.ns = 0; }
   process(ins){
     const x = ins[0] && ins[0][0]; if (!x) return true;
     for (let i = 0; i < x.length; i++) {
       this.acc += 1; if (this.acc < this.r) continue; this.acc -= this.r;
-      const v = Math.max(-1, Math.min(1, x[i])); this.buf[this.n++] = v < 0 ? v * 32768 : v * 32767;
+      const q = x[i]; this.soma += q * q; this.ns++;
+      if (this.ns === 320) {                                     // a cada 20 ms
+        const rms = Math.sqrt(this.soma / 320); this.soma = 0; this.ns = 0;
+        this.ruido = rms < this.ruido ? this.ruido * 0.9 + rms * 0.1 : Math.min(0.05, this.ruido * 1.004 + 1e-7);
+        if (rms > this.ruido * 2.5) this.voz = rms > this.voz ? this.voz * 0.6 + rms * 0.4 : this.voz * 0.985 + rms * 0.015;
+        else this.voz = Math.max(0.006, this.voz * 0.9985);        // silêncio: vai ficando mais sensível
+        const alvo = Math.max(1, Math.min(this.max, 0.12 / this.voz, 0.012 / Math.max(1e-5, this.ruido)));
+        this.g += (alvo - this.g) * (alvo < this.g ? 0.35 : 0.03);
+      }
+      const a = q * this.g, v = a > 0.7 || a < -0.7 ? Math.sign(a) * (0.7 + 0.3 * Math.tanh((Math.abs(a) - 0.7) / 0.3)) : a; this.buf[this.n++] = v < 0 ? v * 32768 : v * 32767;
       if (this.n === 1280) { this.port.postMessage(this.buf.buffer, [this.buf.buffer]); this.buf = new Int16Array(1280); this.n = 0; }
     }
     return true;
@@ -1107,19 +1123,14 @@ class Pcm16 extends AudioWorkletProcessor {
 registerProcessor('pcm16', Pcm16);`;
 
 async function iniciarMicrofone() {
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: true, channelCount: 1 } });   // o filtro de ruído do Android corta voz de longe
   let ctx;
   try { ctx = new AudioContext({ sampleRate: 16000 }); } catch { ctx = new AudioContext(); }
   await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' })));
   const src = ctx.createMediaStreamSource(stream);
-  // reforço para ouvir de longe: ganho + compressor (evita estourar quando falam perto)
-  const ganho = ctx.createGain(); ganho.gain.value = Math.max(1, Math.min(6, +cfg.ganho || 1));
-  const comp = ctx.createDynamicsCompressor();
-  comp.threshold.value = -24; comp.knee.value = 12; comp.ratio.value = 4; comp.attack.value = 0.003; comp.release.value = 0.2;
-  window._ganhoMic = ganho;
-  const no = new AudioWorkletNode(ctx, 'pcm16');
+  const no = new AudioWorkletNode(ctx, 'pcm16', { processorOptions: { max: Math.max(2, Math.min(16, (+cfg.ganho || 2) * 5)) } });
   const mudo = ctx.createGain(); mudo.gain.value = 0;
-  src.connect(ganho); ganho.connect(comp); comp.connect(no); no.connect(mudo); mudo.connect(ctx.destination);
+  src.connect(no); no.connect(mudo); mudo.connect(ctx.destination);
   no.port.onmessage = e => aoQuadro(new Int16Array(e.data));
   window._mic = { stream, ctx };
 }
@@ -1133,7 +1144,7 @@ async function carregarPalavra() {
   await new Promise((ok, falha) => {
     w.onmessage = e => {
       const m = e.data;
-      if (m.tipo === 'score') aoScore(m.s);
+      if (m.tipo === 'score') { const D = window.__dbg; if (D) { D.ms = +((D.ms || m.ms) * 0.95 + m.ms * 0.05).toFixed(1); D.descartes = m.descartes; } aoScore(m.s); }
       else if (m.tipo === 'pronto') ok();
       else if (m.tipo === 'erro') falha(new Error(m.msg));
     };
@@ -1537,6 +1548,7 @@ const cv = $('#orbe'), g2 = cv.getContext('2d');
 let fase = 0, nivelSuave = 0;
 const dadosSaida = new Uint8Array(256);
 function desenhar() {
+  if (document.body.classList.contains('painel')) { setTimeout(desenhar, 1000); return; }   // o painel cobre a bolinha: não gasta processador
   const r = cv.getBoundingClientRect(), dpr = 1;
   const W = Math.round(r.width * dpr); if (cv.width !== W) { cv.width = W; cv.height = W; }
   const c = W / 2; g2.clearRect(0, 0, W, W);

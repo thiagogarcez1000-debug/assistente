@@ -1,5 +1,5 @@
 // Guarda os arquivos pesados no tablet para o app abrir rápido.
-const CACHE = 'assistente-v6';
+const CACHE = 'assistente-v7';
 let contando = 0;
 // guarda no máximo ~6000 pedaços de mapa (os mais antigos saem)
 async function limpar(c) { if (++contando % 200) return; const ks = await c.keys(); for (let i = 0; i < ks.length - 6000; i++) await c.delete(ks[i]); }
