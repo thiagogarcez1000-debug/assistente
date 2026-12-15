@@ -722,7 +722,7 @@ function configSessao() {
   };
   if (nivel <= 2) {
     c.realtimeInputConfig = { automaticActivityDetection: {
-      startOfSpeechSensitivity: StartSensitivity.START_SENSITIVITY_LOW,
+      startOfSpeechSensitivity: StartSensitivity.START_SENSITIVITY_HIGH,
       endOfSpeechSensitivity: EndSensitivity.END_SENSITIVITY_HIGH, prefixPaddingMs: 200, silenceDurationMs: 500 } };
     c.contextWindowCompression = { slidingWindow: {} };
     c.sessionResumption = resumeHandle ? { handle: resumeHandle } : {};
@@ -898,7 +898,12 @@ function aoQuadro(f) {
     enviarAudio(agora < portaoAte ? f : new Int16Array(f.length));
     const ag = performance.now();
     if (nivelEntrada > 0.035) { __falou = ag; __fimMarcado = false; }
-    else if (__falou && !__fimMarcado && ag - __falou > 500) { __fimMarcado = true; marca('fim_fala'); }
+    else if (__falou && !__fimMarcado && ag - __falou > 500) {
+      __fimMarcado = true; marca('fim_fala');
+      // se o Google não percebeu que você falou, força ele a processar o que ouviu
+      const tFala = __falou;
+      setTimeout(() => { if (estado === 'ativo' && !__in1 && __falou === tFala && !falando() && pronto) { try { session.sendRealtimeInput({ audioStreamEnd: true }); marca('forcou_fim'); } catch {} } }, 1200);
+    }
   }
   if (detector) detector.push(f);
 }
