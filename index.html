@@ -242,7 +242,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 
 // ------------------------------------------------------------ configuração
 const PADRAO = { geminiKey: '', youtubeKey: '', palavra: 'alexa', nomeAss: 'Alexa', nome: 'senhor', cidade: 'Anápolis',
-  voz: 'Charon', sens: 0.5, modelo: 'gemini-2.5-flash-native-audio-latest', volume: 7, casa: '', trabalho: '', carro: false, autoCarro: true, conhecimento: '', tuyaKey: '', tuyaSecret: '', tuyaRegiao: 'us', ganho: 2.5, canal: '', aparelho: 'tablet', verificarVoz: false, limiarVoz: 0.45 };
+  voz: 'Charon', sens: 0.5, modelo: 'gemini-2.5-flash-native-audio-latest', volume: 7, casa: '', trabalho: '', carro: false, autoCarro: false, conhecimento: '', tuyaKey: '', tuyaSecret: '', tuyaRegiao: 'us', ganho: 2.5, canal: '', aparelho: 'tablet', verificarVoz: false, limiarVoz: 0.45 };
 let cfg = { ...PADRAO, ...LS.get('as_cfg', {}) };
 try {
   const m = location.hash.match(/cfg=([^&]+)/);
@@ -861,13 +861,16 @@ function enviarAudio(f) {
 function aoQuadro(f) {
   let soma = 0; for (let i = 0; i < f.length; i += 4) soma += f[i] * f[i];
   nivelEntrada = Math.min(1, Math.sqrt(soma / (f.length / 4)) / 6000);
+  const D = window.__dbg || (window.__dbg = { n: 0, pico: 0, scoreMax: 0, scores: 0, palavras: 0 }); D.n++; D.nivel = +nivelEntrada.toFixed(3); D.pico = Math.max(D.pico, D.nivel);
   preBuffer.push(f); if (preBuffer.length > 6) preBuffer.shift();
   if (cfg.verificarVoz || cadastroVoz) { bufVoz.push(f); bufVozN += f.length; while (bufVozN - bufVoz[0].length > 16000 * 1.6) bufVozN -= bufVoz.shift().length; }
   if (estado === 'ativo' && !falando()) enviarAudio(f);
   if (detector) detector.push(f);
 }
 function aoScore(score) {
+  const D = window.__dbg; if (D) { D.scores++; D.scoreMax = Math.max(D.scoreMax, +score.toFixed(3)); }
   if (score < limiar()) return;
+  if (D) D.palavras++;
   if (falando() && score < 0.85) return;      // evita acordar com a própria voz
   if (Date.now() - ultimaPalavra < 1500) return;
   ultimaPalavra = Date.now();
