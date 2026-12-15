@@ -723,7 +723,7 @@ function configSessao() {
   if (nivel <= 2) {
     c.realtimeInputConfig = { automaticActivityDetection: {
       startOfSpeechSensitivity: StartSensitivity.START_SENSITIVITY_HIGH,
-      endOfSpeechSensitivity: EndSensitivity.END_SENSITIVITY_HIGH, prefixPaddingMs: 200, silenceDurationMs: 500 } };
+      endOfSpeechSensitivity: EndSensitivity.END_SENSITIVITY_HIGH, prefixPaddingMs: 120, silenceDurationMs: 450 } };
     c.contextWindowCompression = { slidingWindow: {} };
     c.sessionResumption = resumeHandle ? { handle: resumeHandle } : {};
   }
@@ -895,7 +895,7 @@ function aoQuadro(f) {
     const corte = Math.max(0.012, piso * 2.2);
     const agora = performance.now();
     if (nivelEntrada >= corte) portaoAte = agora + 450;         // mantém aberto um pouco depois de cada som de voz
-    enviarAudio(agora < portaoAte ? f : new Int16Array(f.length));
+    enviarAudio(f);
     const ag = performance.now();
     if (nivelEntrada > 0.035) { __falou = ag; __fimMarcado = false; }
     else if (__falou && !__fimMarcado && ag - __falou > 500) {
