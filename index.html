@@ -236,7 +236,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 
 // ------------------------------------------------------------ configuração
 const PADRAO = { geminiKey: '', youtubeKey: '', palavra: 'alexa', nomeAss: 'Alexa', nome: 'senhor', cidade: 'Anápolis',
-  voz: 'Charon', sens: 0.5, modelo: 'gemini-2.5-flash-native-audio-latest', volume: 7, casa: '', trabalho: '', carro: false, autoCarro: true, conhecimento: '', tuyaKey: '', tuyaSecret: '', tuyaRegiao: 'us', ganho: 2.5 };
+  voz: 'Charon', sens: 0.5, modelo: 'gemini-2.5-flash-native-audio-latest', volume: 7, casa: '', trabalho: '', carro: false, autoCarro: true, conhecimento: '', tuyaKey: '', tuyaSecret: '', tuyaRegiao: 'us', ganho: 2.5, canal: '', aparelho: 'tablet' };
 let cfg = { ...PADRAO, ...LS.get('as_cfg', {}) };
 try {
   const m = location.hash.match(/cfg=([^&]+)/);
@@ -510,6 +510,7 @@ const DECL = {
   mandar_whatsapp: S('Prepara uma mensagem de WhatsApp para um contato salvo ou número; o usuário toca no botão e envia.', { contato: str('Nome salvo ou número.'), mensagem: str('Texto.') }, ['contato', 'mensagem']),
   listar_dispositivos_casa: S('Lista lâmpadas, tomadas e outros dispositivos do Smart Life/Tuya.'),
   controlar_dispositivo_casa: S('Liga ou desliga uma lâmpada/tomada do Smart Life/Tuya pelo nome.', { nome: str('Nome do dispositivo como está no app.'), ligar: { type: Type.BOOLEAN } }, ['nome', 'ligar']),
+  comandar_outro_aparelho: S('Manda um pedido para a outra Alexa do usuário (a do tablet de casa, ou a do celular) pela internet, e devolve a resposta dela. Use quando o usuário pedir algo para "a Alexa de casa", "o tablet", "a sala", ou algo que só o outro aparelho faz (tocar música lá, timer lá, luzes, falar algo lá).', { pedido: str('O pedido, em uma frase, como o usuário falaria para ela.') }, ['pedido']),
   encerrar_conversa: S('Encerra a conversa e volta a esperar a palavra de ativação. Use quando o usuário agradecer ou disser que é só isso.'),
 };
 const lista = n => { const k = (n || 'compras').toLowerCase().replace(/^lista (de )?/, ''); listas[k] ||= []; return k; };
@@ -619,6 +620,7 @@ const FUNCOES = {
     }
     return res.join('; ');
   },
+  comandar_outro_aparelho: ({ pedido }) => enviarParaOutro(pedido),
   encerrar_conversa: () => { fimPedido = true; if (!falando()) setTimeout(() => { if (!falando()) { fimPedido = false; desativar(); } }, 1200); return 'ok'; },
 };
 
@@ -721,6 +723,35 @@ function aoFechar(e, abriuOk, s) {
 window.__lat = []; let __t0 = 0, __aud1 = false, __in1 = false;
 function marca(ev) { const t = Math.round(performance.now()); window.__lat.push(ev + '@' + t + (__t0 ? ' +' + (t - __t0) + 'ms' : '')); if (window.__lat.length > 60) window.__lat.shift(); }
 function inicioTurno(ev) { __t0 = Math.round(performance.now()); __aud1 = false; __in1 = false; marca(ev); }
+// ------------------------------------------------------------ ligação entre aparelhos (tablet <-> celular), funciona no 4G
+let remotoAtual = null; const esperando = new Map();
+const canalUrl = () => cfg.canal ? 'https://ntfy.sh/' + cfg.canal : '';
+function publicar(obj) {
+  if (!cfg.canal) return;
+  fetch(canalUrl(), { method: 'POST', body: JSON.stringify({ ...obj, de: cfg.aparelho }) }).catch(() => {});
+}
+function enviarParaOutro(pedido) {
+  if (!cfg.canal) return 'A ligação entre os aparelhos não está configurada.';
+  const id = Math.random().toString(36).slice(2, 10);
+  publicar({ tipo: 'cmd', id, texto: pedido });
+  return new Promise(ok => { esperando.set(id, ok); setTimeout(() => { if (esperando.delete(id)) ok('O outro aparelho não respondeu (pode estar desligado ou sem internet).'); }, 18000); });
+}
+function ouvirCanal() {
+  if (!cfg.canal || window._canalES) return;
+  const es = new EventSource(canalUrl() + '/sse'); window._canalES = es;
+  es.onmessage = e => {
+    let m; try { m = JSON.parse(JSON.parse(e.data).message); } catch { return; }
+    if (!m || m.de === cfg.aparelho) return;
+    if (m.tipo === 'resp' && esperando.has(m.id)) { const ok = esperando.get(m.id); esperando.delete(m.id); ok('Resposta do outro aparelho: ' + m.texto); }
+    if (m.tipo === 'cmd') {
+      if (!pronto || !session) { publicar({ tipo: 'resp', id: m.id, texto: 'A Alexa daqui ainda está conectando.' }); return; }
+      remotoAtual = { id: m.id, txt: '' }; ultimaAtividade = Date.now(); novaLegenda = true; legenda('(pelo celular) ' + m.texto, 'eu');
+      try { session.sendClientContent({ turns: [{ role: 'user', parts: [{ text: '[Pedido feito pelo usuário a distância, pelo celular] ' + m.texto }] }], turnComplete: true }); } catch {}
+    }
+  };
+}
+setTimeout(ouvirCanal, 1500);
+
 function aoMensagem(m, s) {
   if (m.setupComplete) {
     pronto = true; conectando = false;
@@ -737,11 +768,11 @@ function aoMensagem(m, s) {
     if (sc.interrupted) { pararFala(); descartarAudio = false; }
     if (sc.inputTranscription?.text && !__in1) { __in1 = true; marca('ouviu'); }
     if (sc.inputTranscription?.text) { ultimaAtividade = Date.now(); legenda(sc.inputTranscription.text, 'eu'); }
-    if (sc.outputTranscription?.text) legenda(sc.outputTranscription.text, 'ele');
+    if (sc.outputTranscription?.text) { legenda(sc.outputTranscription.text, 'ele'); if (remotoAtual) remotoAtual.txt += sc.outputTranscription.text; }
     for (const p of sc.modelTurn?.parts || []) {
       if (p.inlineData?.data && /audio/.test(p.inlineData.mimeType || 'audio')) { if (!__aud1) { __aud1 = true; marca('1o_audio'); } tocarPcm(p.inlineData.data); ultimaAtividade = Date.now(); }
     }
-    if (sc.turnComplete) { marca('fim_turno'); }
+    if (sc.turnComplete) { marca('fim_turno'); if (remotoAtual) { const r = remotoAtual; remotoAtual = null; publicar({ tipo: 'resp', id: r.id, texto: r.txt.trim() || 'feito' }); } }
     if (sc.turnComplete) { descartarAudio = false; ultimaAtividade = Date.now(); novaLegenda = true; }
   }
   if (m.toolCall?.functionCalls?.length) executarFerramentas(m.toolCall.functionCalls, s);
