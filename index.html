@@ -224,8 +224,6 @@ input:focus,select:focus{outline:2px solid var(--ciano);border-color:transparent
   <div class="acoes"><button type="button" class="btn" id="bCancelar">Cancelar</button><button class="btn prim">Salvar</button></div>
 </form></div>
 
-<script src="ort/ort.wasm.min.js"></script>
-<script src="ww.js"></script>
 <script type="module">
 import { GoogleGenAI, Modality, Type, StartSensitivity, EndSensitivity } from './genai.mjs';
 {
@@ -720,6 +718,9 @@ function aoFechar(e, abriuOk, s) {
   setTimeout(conectar, estado === 'ativo' ? 50 : 400);
 }
 
+window.__lat = []; let __t0 = 0, __aud1 = false, __in1 = false;
+function marca(ev) { const t = Math.round(performance.now()); window.__lat.push(ev + '@' + t + (__t0 ? ' +' + (t - __t0) + 'ms' : '')); if (window.__lat.length > 60) window.__lat.shift(); }
+function inicioTurno(ev) { __t0 = Math.round(performance.now()); __aud1 = false; __in1 = false; marca(ev); }
 function aoMensagem(m, s) {
   if (m.setupComplete) {
     pronto = true; conectando = false;
@@ -734,11 +735,13 @@ function aoMensagem(m, s) {
   const sc = m.serverContent;
   if (sc) {
     if (sc.interrupted) { pararFala(); descartarAudio = false; }
+    if (sc.inputTranscription?.text && !__in1) { __in1 = true; marca('ouviu'); }
     if (sc.inputTranscription?.text) { ultimaAtividade = Date.now(); legenda(sc.inputTranscription.text, 'eu'); }
     if (sc.outputTranscription?.text) legenda(sc.outputTranscription.text, 'ele');
     for (const p of sc.modelTurn?.parts || []) {
-      if (p.inlineData?.data && /audio/.test(p.inlineData.mimeType || 'audio')) { tocarPcm(p.inlineData.data); ultimaAtividade = Date.now(); }
+      if (p.inlineData?.data && /audio/.test(p.inlineData.mimeType || 'audio')) { if (!__aud1) { __aud1 = true; marca('1o_audio'); } tocarPcm(p.inlineData.data); ultimaAtividade = Date.now(); }
     }
+    if (sc.turnComplete) { marca('fim_turno'); }
     if (sc.turnComplete) { descartarAudio = false; ultimaAtividade = Date.now(); novaLegenda = true; }
   }
   if (m.toolCall?.functionCalls?.length) executarFerramentas(m.toolCall.functionCalls, s);
@@ -800,6 +803,7 @@ function aoScore(score) {
 const limiar = () => 1 - cfg.sens;           // sens 0.5 -> limiar 0.5
 
 function aoPalavra() {
+  inicioTurno('palavra');
   if (alarmeTocando()) pararAlarme();
   if (falando()) { pararFala(); descartarAudio = true; }
   ativar(true);
@@ -1001,7 +1005,7 @@ $('#escrever').onsubmit = ev => {
   $('#txtEscrever').value = '';
   novaLegenda = true; legenda(t, 'eu');
   if (!pronto || !session) { estadoTexto('Conectando… tente de novo'); return; }
-  ultimaAtividade = Date.now();
+  ultimaAtividade = Date.now(); inicioTurno('texto');
   try { session.sendClientContent({ turns: [{ role: 'user', parts: [{ text: t }] }], turnComplete: true }); } catch (e) { console.warn(e); }
 };
 
