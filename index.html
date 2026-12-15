@@ -451,25 +451,35 @@ function carregarYT() {
   return ytPronto;
 }
 const comTempo = (p, ms) => Promise.race([p, new Promise((_, n) => setTimeout(() => n(new Error('tempo esgotado')), ms))]);
-// Busca vídeos pelo Google (Gemini + pesquisa), sem precisar da API do YouTube
-async function buscarVideosGoogle(pedido) {
-  const corpo = { contents: [{ role: 'user', parts: [{ text: `Encontre no YouTube vídeos oficiais (clipe ou áudio) para tocar: "${pedido}". Se for um gênero ou estilo, escolha músicas populares variadas. Responda SOMENTE com até 8 links completos do YouTube (https://www.youtube.com/watch?v=...), um por linha, sem texto extra.` }] }],
-    tools: [{ google_search: {} }], generationConfig: { temperature: 0.2, thinkingConfig: { thinkingBudget: 0 } } };
-  const r = await comTempo(fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent', {
-    method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.geminiKey }, body: JSON.stringify(corpo) }), 12000);
-  const j = await r.json(); if (!r.ok) throw new Error(j.error?.message || r.status);
-  const txt = JSON.stringify(j);
-  const ids = [...new Set([...txt.matchAll(/(?:v=|youtu\.be\/|embed\/)([A-Za-z0-9_-]{11})/g)].map(m => m[1]))];
-  return ids.map(id => ({ id, t: pedido }));
+// Busca vídeos sem chave: servidores Piped (públicos) e, se falhar, o PC sala busca no YouTube
+const PIPED = ['https://api.piped.private.coffee', 'https://pipedapi.kavin.rocks', 'https://pipedapi.adminforge.de', 'https://pipedapi.leptons.xyz', 'https://piped-api.lunar.icu'];
+async function buscarVideos(pedido) {
+  for (const base of PIPED) {
+    try {
+      const r = await comTempo(fetch(base + '/search?filter=videos&q=' + encodeURIComponent(pedido)), 5000);
+      const j = await r.json();
+      const v = (j.items || []).filter(x => x.url && /watch\?v=/.test(x.url) && (x.duration || 0) < 1200)
+        .map(x => ({ id: x.url.split('v=')[1].slice(0, 11), t: x.title || pedido }));
+      if (v.length) { PIPED.unshift(...PIPED.splice(PIPED.indexOf(base), 1)); return v.slice(0, 15); }
+    } catch {}
+  }
+  if (cfg.canal) {
+    const id = Math.random().toString(36).slice(2, 10);
+    publicar({ tipo: 'pc', id, acao: 'buscar_youtube', detalhe: pedido });
+    const resp = await new Promise(ok => { esperando.set(id, ok); setTimeout(() => { if (esperando.delete(id)) ok(''); }, 9000); });
+    const ids = ((String(resp).split('IDS:')[1] || '').match(/[A-Za-z0-9_-]{11}/g) || []);
+    if (ids.length) return [...new Set(ids)].map(id => ({ id, t: pedido }));
+  }
+  return [];
 }
 async function tocarMusica(pedido) {
   const chave = cfg.youtubeKey || cfg.geminiKey;
   try {
     if (!cfg.youtubeKey) {
-      ytFila = await buscarVideosGoogle(pedido);
+      ytFila = await buscarVideos(pedido);
       if (!ytFila.length) throw new Error('nada encontrado');
       ytIdx = 0; $('#musica').classList.add('on'); await comTempo(carregarYT(), 8000); tocarAtual();
-      return `Tocando ${pedido}.`;
+      return `Tocando agora: ${ytFila[0].t}`;
     }
     const u = 'https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&maxResults=15&q=' +
       encodeURIComponent(pedido) + '&key=' + encodeURIComponent(chave);
