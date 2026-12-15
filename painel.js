@@ -309,7 +309,9 @@ body.painel #musica{left:18px;bottom:14px;width:210px;z-index:5;border-color:var
   // ---------------------------------------------------------------- abrir / fechar / comandos
   // ---------------------------------------------------------------- mapa no canto + navegação com voz
   let mapa = null, euMk = null, linha = null, destMk = null, rota = null, passo = 1, falados = new Set(), fora = 0, ultRecalc = 0, arrastou = 0, carregandoL = null;
-  const TILE = 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png';
+  // mapa escuro sem chave (o CARTO passou a exigir chave)
+  const TILE = 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}';
+  const ROTULOS = 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}';
   function carregarLeaflet() {
     if (window.L) return Promise.resolve();
     return carregandoL ||= new Promise((ok, erro) => {
@@ -321,8 +323,9 @@ body.painel #musica{left:18px;bottom:14px;width:210px;z-index:5;border-color:var
     await carregarLeaflet();
     if (mapa) { mapa.invalidateSize(); return; }
     const c = ultPos || LSget('as_ultpos', { lat: -16.3285, lon: -48.9534 });
-    mapa = L.map('pMapa', { zoomControl: false, attributionControl: true }).setView([c.lat, c.lon], 16);
-    L.tileLayer(TILE, { subdomains: 'abcd', maxZoom: 19, crossOrigin: true, attribution: '© OpenStreetMap © CARTO' }).addTo(mapa);
+    mapa = L.map('pMapa', { zoomControl: false, attributionControl: true, maxZoom: 16 }).setView([c.lat, c.lon], 16);
+    L.tileLayer(TILE, { maxZoom: 16, maxNativeZoom: 16, crossOrigin: true, attribution: 'Esri, HERE, Garmin, © OpenStreetMap' }).addTo(mapa);
+    L.tileLayer(ROTULOS, { maxZoom: 16, maxNativeZoom: 16, crossOrigin: true }).addTo(mapa);
     euMk = L.circleMarker([c.lat, c.lon], { radius: 9, color: '#fff', weight: 3, fillColor: tema().a, fillOpacity: 1 }).addTo(mapa);
     mapa.on('dragstart', () => { arrastou = Date.now(); });
     if (rota) desenharRota();
@@ -437,7 +440,7 @@ body.painel #musica{left:18px;bottom:14px;width:210px;z-index:5;border-color:var
       tiles.add(`${z}/${x}/${y}`);
     }
     const lista = [...tiles].slice(0, 600); let i = 0;
-    const prox = () => { const t = lista[i++]; if (!t) return; fetch(TILE.replace('{s}', 'abcd'[i % 4]).replace('{z}/{x}/{y}', t), { mode: 'cors' }).catch(() => {}).finally(() => setTimeout(prox, 60)); };
+    const prox = () => { const t = lista[i++]; if (!t) return; const [z, x, y] = t.split('/'); const u = a => a.replace('{z}', z).replace('{x}', x).replace('{y}', y); Promise.all([fetch(u(TILE), { mode: 'cors' }), fetch(u(ROTULOS), { mode: 'cors' })]).catch(() => {}).finally(() => setTimeout(prox, 80)); };
     prox();
   }
 

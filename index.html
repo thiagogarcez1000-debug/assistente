@@ -971,7 +971,9 @@ function aoQuadro(f) {
 }
 function aoScore(score) {
   const D = window.__dbg; if (D) { D.scores++; D.scoreMax = Math.max(D.scoreMax, +score.toFixed(3)); }
-  if (score < limiar()) return;
+  // com música tocando a voz fica abafada: aceita um "Alexa" um pouco mais fraco
+  let tocando = false; try { tocando = ytPlayer?.getPlayerState?.() === 1 || !!window.Midia?.ativo(); } catch {}
+  if (score < (tocando ? limiar() * 0.6 : limiar())) return;
   if (D) D.palavras++;
   // já está ouvindo, ou ela mesma está falando (o alto-falante "diz Alexa" no microfone): ignora.
   // Para interromper a resposta, toque na bolinha.

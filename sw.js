@@ -7,7 +7,7 @@ const PESADOS = /\/(ort|modelos)\/|genai\.mjs|ww\.js|icone-/;
 
 self.addEventListener('install', e => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(
-  caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE && k !== 'mapas-v1').map(k => caches.delete(k))))
+  caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE && k !== 'mapas-v2').map(k => caches.delete(k))))
     .then(() => self.clients.claim())
 ));
 
@@ -15,8 +15,8 @@ self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET') return;
   // mapa: pedaços do mapa e a biblioteca do mapa ficam guardados para funcionar sem internet
-  if (/basemaps\.cartocdn\.com|cdnjs\.cloudflare\.com\/ajax\/libs\/leaflet/.test(url.href)) {
-    e.respondWith(caches.open('mapas-v1').then(async c => {
+  if (/server\.arcgisonline\.com|cdnjs\.cloudflare\.com\/ajax\/libs\/leaflet/.test(url.href)) {
+    e.respondWith(caches.open('mapas-v2').then(async c => {
       const r = await c.match(e.request); if (r) return r;
       try {
         const n = await fetch(e.request);
