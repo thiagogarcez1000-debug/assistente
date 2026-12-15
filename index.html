@@ -218,6 +218,8 @@ input:focus,select:focus{outline:2px solid var(--ciano);border-color:transparent
   <input id="cWaze" placeholder="https://trigger.macroclub.app/...">
   <label for="cCel">Ligações pelo celular <small>(link do webhook do MacroDroid do celular; o tablet não tem chip)</small></label>
   <input id="cCel" placeholder="https://trigger.macrodroid.com/.../ligar">
+  <label for="cZap">WhatsApp do tablet <small>(link do webhook "AlexaZap" do MacroDroid)</small></label>
+  <input id="cZap" placeholder="https://trigger.macrodroid.com/.../zap">
   <label>Minhas músicas <small>(guardadas no tablet, tocam sem internet; pastas viram estilos)</small> · <span id="musTotal"></span></label>
   <div style="display:flex;gap:8px;flex-wrap:wrap"><label class="btn" for="cMus">Adicionar músicas</label><label class="btn" for="cMusPasta">Adicionar pasta</label><button type="button" class="btn" id="bMusApaga">Apagar todas</button></div>
   <input id="cMus" type="file" accept="audio/*" multiple hidden><input id="cMusPasta" type="file" webkitdirectory multiple hidden>
@@ -253,7 +255,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 
 // ------------------------------------------------------------ configuração
 const PADRAO = { geminiKey: '', youtubeKey: '', palavra: 'alexa', nomeAss: 'Alexa', nome: 'senhor', cidade: 'Anápolis',
-  voz: 'Charon', sens: 0.5, modelo: 'gemini-2.5-flash-native-audio-latest', volume: 7, casa: '', trabalho: '', wazeAuto: '', celLigar: '', carro: false, autoCarro: false, conhecimento: '', tuyaKey: '', tuyaSecret: '', tuyaRegiao: 'us', ganho: 1.5, canal: '', aparelho: 'tablet', verificarVoz: false, limiarVoz: 0.45 };
+  voz: 'Charon', sens: 0.5, modelo: 'gemini-2.5-flash-native-audio-latest', volume: 7, casa: '', trabalho: '', wazeAuto: '', celLigar: '', zapWebhook: '', carro: false, autoCarro: false, conhecimento: '', tuyaKey: '', tuyaSecret: '', tuyaRegiao: 'us', ganho: 1.5, canal: '', aparelho: 'tablet', verificarVoz: false, limiarVoz: 0.45 };
 let cfg = { ...PADRAO, ...LS.get('as_cfg', {}) };
 try {
   const m = location.hash.match(/cfg=([^&]+)/);
@@ -282,7 +284,7 @@ function abrirConfig() {
   $('#cGemini').value = cfg.geminiKey; $('#cPalavra').value = cfg.palavra; $('#cNomeAss').value = cfg.nomeAss;
   $('#cNome').value = cfg.nome; $('#cCidade').value = cfg.cidade; $('#cVoz').value = cfg.voz;
   $('#cSens').value = cfg.sens; $('#cGanho').value = cfg.ganho ?? 2.5; $('#cVerif').checked = !!cfg.verificarVoz; $('#cLimVoz').value = cfg.limiarVoz ?? 0.45; mostrarVozes(); $('#cYt').value = cfg.youtubeKey; $('#cModelo').value = cfg.modelo;
-  $('#cCasa').value = cfg.casa; $('#cTrab').value = cfg.trabalho; $('#cWaze').value = cfg.wazeAuto || ''; $('#cCel').value = cfg.celLigar || ''; $('#musTotal').textContent = (window.Midia?.total() || 0) + ' música(s)';
+  $('#cCasa').value = cfg.casa; $('#cTrab').value = cfg.trabalho; $('#cWaze').value = cfg.wazeAuto || ''; $('#cCel').value = cfg.celLigar || ''; $('#cZap').value = cfg.zapWebhook || ''; $('#musTotal').textContent = (window.Midia?.total() || 0) + ' música(s)';
   $('#cConh').value = cfg.conhecimento || ''; $('#cTuyaK').value = cfg.tuyaKey || ''; $('#cTuyaS').value = cfg.tuyaSecret || ''; $('#cTuyaR').value = cfg.tuyaRegiao || 'us'; $('#cAuto').checked = cfg.autoCarro;
   const sp = LS.get('as_splash', ''); $('#prevSplash').src = sp || ''; $('#prevSplash').style.display = sp ? 'block' : 'none';
   $('#config').classList.add('on');
@@ -304,7 +306,7 @@ $('#fCfg').onsubmit = e => {
     geminiKey: $('#cGemini').value.trim(), palavra: $('#cPalavra').value, nomeAss: $('#cNomeAss').value.trim() || 'Alexa',
     nome: $('#cNome').value.trim() || 'senhor', cidade: $('#cCidade').value.trim() || 'Anápolis', voz: $('#cVoz').value,
     sens: +$('#cSens').value, ganho: +$('#cGanho').value, verificarVoz: $('#cVerif').checked, limiarVoz: +$('#cLimVoz').value, youtubeKey: $('#cYt').value.trim(), modelo: $('#cModelo').value.trim() || PADRAO.modelo,
-    casa: $('#cCasa').value.trim(), trabalho: $('#cTrab').value.trim(), wazeAuto: $('#cWaze').value.trim(), celLigar: $('#cCel').value.trim(),
+    casa: $('#cCasa').value.trim(), trabalho: $('#cTrab').value.trim(), wazeAuto: $('#cWaze').value.trim(), celLigar: $('#cCel').value.trim(), zapWebhook: $('#cZap').value.trim(),
     conhecimento: $('#cConh').value.trim(), tuyaKey: $('#cTuyaK').value.trim(), tuyaSecret: $('#cTuyaS').value.trim(), tuyaRegiao: $('#cTuyaR').value, autoCarro: $('#cAuto').checked,
   });
   salvarCfg();
@@ -579,7 +581,9 @@ const DECL = {
   site_no_ar: S('Verifica se um site está acessível daqui e o tempo de resposta.', { endereco: str('URL ou domínio.') }, ['endereco']),
   testar_internet: S('Testa a internet: latência e velocidade aproximada de download.'),
   salvar_contato: S('Salva um contato para WhatsApp.', { nome: str('Nome.'), telefone: str('Número com DDD.') }, ['nome', 'telefone']),
-  mandar_whatsapp: S('Prepara uma mensagem de WhatsApp para um contato salvo ou número; o usuário toca no botão e envia.', { contato: str('Nome salvo ou número.'), mensagem: str('Texto.') }, ['contato', 'mensagem']),
+  mandar_whatsapp: S('Manda uma mensagem de WhatsApp para um contato salvo ou número (envia sozinho pelo WhatsApp do tablet quando ele está vinculado).', { contato: str('Nome salvo ou número.'), mensagem: str('Texto.') }, ['contato', 'mensagem']),
+  ligar_whatsapp: S('Faz uma ligação de voz ou de vídeo pelo WhatsApp do tablet para um contato salvo ou número.', { contato: str('Nome salvo ou número.'), video: { type: Type.BOOLEAN, description: 'true = chamada de vídeo' } }, ['contato']),
+  whatsapp_conta: S('Vincula o WhatsApp do usuário ao tablet (mostra o QR para ele ler com o celular) ou desconecta o WhatsApp do tablet.', { acao: { type: Type.STRING, enum: ['vincular', 'desvincular', 'abrir'] } }, ['acao']),
   listar_dispositivos_casa: S('Lista lâmpadas, tomadas e outros dispositivos do Smart Life/Tuya.'),
   controlar_dispositivo_casa: S('Liga ou desliga uma lâmpada/tomada do Smart Life/Tuya pelo nome.', { nome: str('Nome do dispositivo como está no app.'), ligar: { type: Type.BOOLEAN } }, ['nome', 'ligar']),
   controlar_pc_sala: S('Controla o computador "PC sala" do usuário pela internet (quando ele disser "PC sala", "no computador", "no PC") e a TV DA SALA, que está ligada nesse PC com o app MaxPlayer (IPTV). TV: "liga a TV" / "TV da sala" = acao ligar_tv. "Coloca no canal X" / "bota na Globo" = acao tv_canal, detalhe = trecho do nome do canal como aparece na lista do MaxPlayer (prefira a versão FHD). Exemplos: Globo Goiânia = "Anhanguera Goiânia FHD"; SBT Goiás = "GO | SBT FHD"; Record Goiás = "GO | Record"; Band = "Band"; ESPN = "ESPN FHD"; SporTV = "SporTV FHD"; Premiere = "Premiere"; Globo News = "Globo News". "Desliga a TV" = acao desligar_tv. Se ele disser "TV aqui" ou "TV no tablet", NÃO use esta ferramenta: use tv_no_tablet. Outras ações: abrir (programa), site, pesquisar, youtube, volume_subir, volume_descer, mudo, play, proxima, anterior, bloquear, status.', { acao: str('Uma das ações: ligar_tv, tv_canal, desligar_tv, abrir, site, pesquisar, youtube, volume_subir, volume_descer, mudo, play, proxima, anterior, bloquear, status.'), detalhe: str('Nome do canal, do programa, endereço do site, o que pesquisar, ou quantos passos de volume.') }, ['acao']),
@@ -686,12 +690,24 @@ const FUNCOES = {
   },
   salvar_contato: ({ nome, telefone }) => { const c = LS.get('as_contatos', {}); let n = String(telefone).replace(/\D/g, ''); if (n.length === 10 || n.length === 11) n = '55' + n; c[String(nome).toLowerCase().trim()] = n; LS.set('as_contatos', c); return `Contato ${nome} salvo.`; },
   mandar_whatsapp: ({ contato, mensagem }) => {
-    const c = LS.get('as_contatos', {}); const k = String(contato).toLowerCase().trim();
-    let n = c[k] || (Object.keys(c).filter(x => x.includes(k)).length === 1 ? c[Object.keys(c).find(x => x.includes(k))] : null);
-    if (!n) { const d = String(contato).replace(/\D/g, ''); n = d.length === 10 || d.length === 11 ? '55' + d : d.length >= 12 ? d : null; }
+    const n = numeroDe(contato);
     if (!n) return `Não tenho o número de ${contato}. Peça o número para salvar.`;
+    if (cfg.zapWebhook) { zap('mensagem', n, mensagem); return `Mandando no WhatsApp para ${contato}: "${mensagem}".`; }
     mostrarAcao(`WhatsApp para ${contato}: "${mensagem}"`, `https://wa.me/${n}?text=${encodeURIComponent(mensagem)}`, 'Abrir no WhatsApp');
     return 'Mensagem pronta. Diga para tocar em "Abrir no WhatsApp" e depois em enviar.';
+  },
+  ligar_whatsapp: ({ contato, video }) => {
+    const n = numeroDe(contato);
+    if (!n) return `Não tenho o número de ${contato}. Peça o número para salvar.`;
+    if (!cfg.zapWebhook) return 'O WhatsApp do tablet ainda não está ligado à Alexa (falta a macro do MacroDroid). Explique em uma frase.';
+    zap(video ? 'video' : 'ligar', n); return `Chamando ${contato} ${video ? 'por vídeo' : ''} no WhatsApp.`;
+  },
+  whatsapp_conta: ({ acao }) => {
+    if (!cfg.zapWebhook) return 'O WhatsApp do tablet ainda não está ligado à Alexa (falta a macro do MacroDroid). Explique em uma frase.';
+    zap(acao);
+    if (acao === 'vincular') return 'Abri o WhatsApp no tablet. Diga ao usuário: no celular, WhatsApp > Configurações > Dispositivos conectados > Conectar dispositivo, e aponte para o QR na tela do tablet (com o carro parado).';
+    if (acao === 'desvincular') return 'Desconectando o WhatsApp deste tablet.';
+    return 'WhatsApp aberto.';
   },
   listar_dispositivos_casa: async () => (await tuyaDispositivos()).map(d => d.name).join(', ') || 'Nenhum dispositivo.',
   controlar_dispositivo_casa: async ({ nome, ligar }) => {
@@ -736,7 +752,7 @@ Use as ferramentas sempre que fizer sentido: timers, alarmes, lembretes (calcule
 Para notícias, placares, preços e fatos atuais, use a pesquisa do Google se estiver disponível; se não estiver, diga com honestidade que não consegue ver notícias agora.
 Você também conversa, explica, faz contas, conversões, traduções, receitas, piadas e curiosidades, como uma Alexa muito mais esperta.
 Rotina "bom dia": diga a hora, o tempo de hoje, o que há marcado na agenda e, se puder pesquisar, uma manchete. Rotina "boa noite": deseje boa noite, ligue o modo noturno e diga o primeiro alarme de amanhã, se houver.
-${cfg.carro ? 'MODO CARRO LIGADO: o usuário está dirigindo. Responda com no máximo uma frase curta, nunca peça para ele ler ou tocar na tela, avise sobre segurança se ele pedir algo perigoso ao volante. Para rotas use navegar (casa e trabalho já estão salvos). Para "me leva para..." use navegar (padrão: mapa no canto do painel com voz; Waze só se ele pedir o Waze pelo nome). "Ampliar a tela/mapa" = painel_carro ampliar; "voltar à tela normal" = painel_carro tela_normal (também traz a Alexa de volta se o Waze estiver na frente). Rádio: tocar_radio. Sem internet ou "minhas músicas": minhas_musicas. Ligações: fazer_ligacao. O painel de instrumentos está na tela: para velocidade, viagem, média, rotação, combustível etc. use painel_carro com acao status; para mudar tema, zerar viagem ou alerta de velocidade use painel_carro.\n' : ''}Para rotas e "me leva para..." use navegar.
+${cfg.carro ? 'MODO CARRO LIGADO: o usuário está dirigindo. Responda com no máximo uma frase curta, nunca peça para ele ler ou tocar na tela, avise sobre segurança se ele pedir algo perigoso ao volante. Para rotas use navegar (casa e trabalho já estão salvos). Para "me leva para..." use navegar (padrão: mapa no canto do painel com voz; Waze só se ele pedir o Waze pelo nome). "Ampliar a tela/mapa" = painel_carro ampliar; "voltar à tela normal" = painel_carro tela_normal (também traz a Alexa de volta se o Waze estiver na frente). Rádio: tocar_radio. Sem internet ou "minhas músicas": minhas_musicas. Ligações: pelo WhatsApp do tablet use ligar_whatsapp (voz ou vídeo); pelo telefone/chip use fazer_ligacao. Se ele disser só "liga para Fulano" e o WhatsApp estiver ligado, use ligar_whatsapp. Mensagens: mandar_whatsapp. Vincular/desconectar WhatsApp: whatsapp_conta. O painel de instrumentos está na tela: para velocidade, viagem, média, rotação, combustível etc. use painel_carro com acao status; para mudar tema, zerar viagem ou alerta de velocidade use painel_carro.\n' : ''}Para rotas e "me leva para..." use navegar.
 ESPECIALIDADE: você também é especialista sênior em TI, redes e infraestrutura (Windows, AD, DNS, DHCP, TCP/IP, VLANs, MikroTik, UniFi/Omada, fibra GPON com OLT/ONUs, servidores, Python e sistemas web). Dê diagnósticos práticos. Aqui no tablet você tem ip_publico, consultar_dns, site_no_ar e testar_internet; ping e comandos do Windows só existem na versão do PC (diga isso se pedirem).
 CASA INTELIGENTE: listar_dispositivos_casa e controlar_dispositivo_casa (lâmpadas e tomadas do Smart Life/Tuya).
 Use olhar_camera quando o usuário pedir para você ver, ler ou identificar algo ("o que é isso?", "lê isso aqui").
@@ -1280,6 +1296,17 @@ function resolverDestino(d) {
   if (/^(a |minha |pra |para |para a )?casa$/.test(t)) return cfg.casa ? { nome: 'casa', end: cfg.casa } : { nome: 'casa', falta: 'casa' };
   if (/^(o |meu |pro |para o )?(trabalho|servi[cç]o)$/.test(t)) return cfg.trabalho ? { nome: 'trabalho', end: cfg.trabalho } : { nome: 'trabalho', falta: 'trabalho' };
   return { nome: d, end: d };
+}
+function numeroDe(contato) {
+  const c = LS.get('as_contatos', {}); const k = String(contato).toLowerCase().trim();
+  let n = c[k] || (Object.keys(c).filter(x => x.includes(k) || k.includes(x)).length === 1 ? c[Object.keys(c).find(x => x.includes(k) || k.includes(x))] : null);
+  if (!n) { const d = String(contato).replace(/\D/g, ''); n = d.length === 10 || d.length === 11 ? '55' + d : d.length >= 12 ? d : null; }
+  return n;
+}
+// manda para a macro "AlexaZap" do MacroDroid, que mexe no WhatsApp do tablet
+function zap(acao, numero = '', texto = '') {
+  const u = cfg.zapWebhook + (cfg.zapWebhook.includes('?') ? '&' : '?') + 'acao=' + encodeURIComponent(acao) + '&numero=' + encodeURIComponent(numero) + '&texto=' + encodeURIComponent(texto);
+  fetch(u, { mode: 'no-cors' }).catch(() => {});
 }
 async function geocodificar(txt) {
   const cache = LS.get('as_geo', {}), k = normTxt(txt);
