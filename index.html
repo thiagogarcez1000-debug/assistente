@@ -763,7 +763,10 @@ function aoFechar(e, abriuOk, s) {
 
 window.__lat = []; let __t0 = 0, __aud1 = false, __in1 = false;
 function marca(ev) { const t = Math.round(performance.now()); window.__lat.push(ev + '@' + t + (__t0 ? ' +' + (t - __t0) + 'ms' : '')); if (window.__lat.length > 60) window.__lat.shift(); }
-function inicioTurno(ev) { __t0 = Math.round(performance.now()); __aud1 = false; __in1 = false; marca(ev); }
+let __falou = 0, __fimMarcado = true;
+function inicioTurno(ev) { __t0 = Math.round(performance.now()); __aud1 = false; __in1 = false; __falou = 0; __fimMarcado = true; marca(ev + (pronto ? '' : '(desconectado)')); }
+// mantém a conexão com o Google viva (ele derruba sessões paradas): manda 40 ms de silêncio a cada 8 s
+setInterval(() => { if (pronto && session && estado !== 'ativo') { try { session.sendRealtimeInput({ audio: { data: b64(new Int16Array(640)), mimeType: 'audio/pcm;rate=16000' } }); } catch {} } }, 8000);
 // ------------------------------------------------------------ ligação entre aparelhos (tablet <-> celular), funciona no 4G
 let remotoAtual = null; const esperando = new Map();
 const canalUrl = () => cfg.canal ? 'https://ntfy.sh/' + cfg.canal : '';
@@ -864,7 +867,12 @@ function aoQuadro(f) {
   const D = window.__dbg || (window.__dbg = { n: 0, pico: 0, scoreMax: 0, scores: 0, palavras: 0 }); D.n++; D.nivel = +nivelEntrada.toFixed(3); D.pico = Math.max(D.pico, D.nivel);
   preBuffer.push(f); if (preBuffer.length > 6) preBuffer.shift();
   if (cfg.verificarVoz || cadastroVoz) { bufVoz.push(f); bufVozN += f.length; while (bufVozN - bufVoz[0].length > 16000 * 1.6) bufVozN -= bufVoz.shift().length; }
-  if (estado === 'ativo' && !falando()) enviarAudio(f);
+  if (estado === 'ativo' && !falando()) {
+    enviarAudio(f);
+    const ag = performance.now();
+    if (nivelEntrada > 0.035) { __falou = ag; __fimMarcado = false; }
+    else if (__falou && !__fimMarcado && ag - __falou > 500) { __fimMarcado = true; marca('fim_fala'); }
+  }
   if (detector) detector.push(f);
 }
 function aoScore(score) {

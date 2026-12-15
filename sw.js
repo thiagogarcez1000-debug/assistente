@@ -1,5 +1,5 @@
 // Guarda os arquivos pesados no tablet para o app abrir rápido.
-const CACHE = 'assistente-v5';
+const CACHE = 'assistente-v6';
 const PESADOS = /\/(ort|modelos)\/|genai\.mjs|ww\.js|icone-/;
 
 self.addEventListener('install', e => self.skipWaiting());
@@ -22,7 +22,7 @@ self.addEventListener('fetch', e => {
     }));
   } else {
     // página: sempre a versão mais nova; cache só se estiver sem internet
-    e.respondWith(fetch(e.request).then(n => {
+    e.respondWith(fetch(e.request, { cache: 'no-cache' }).then(n => {
       const cp = n.clone();
       caches.open(CACHE).then(c => c.put(e.request, cp));
       return n;
