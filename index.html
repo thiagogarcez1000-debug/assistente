@@ -203,6 +203,12 @@ input:focus,select:focus{outline:2px solid var(--ciano);border-color:transparent
       <input id="cGanho" type="range" min="1" max="5" step="0.5"></div>
   </div>
   <div class="linha2">
+    <div><label style="display:flex;gap:10px;align-items:center"><input id="cVerif" type="checkbox" style="width:auto"> Só obedecer vozes cadastradas</label>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn" id="bCadVoz">Cadastrar voz</button><button type="button" class="btn" id="bApagaVoz">Apagar vozes</button></div>
+      <small id="listaVozes"></small></div>
+    <div><label for="cLimVoz">Rigor da voz <small>(maior = mais exigente)</small></label><input id="cLimVoz" type="range" min="0.25" max="0.7" step="0.05"></div>
+  </div>
+  <div class="linha2">
     <div><label for="cCasa">Endereço de casa <small>(para "me leva pra casa")</small></label><input id="cCasa" placeholder="Rua, número, bairro, cidade"></div>
     <div><label for="cTrab">Endereço do trabalho</label><input id="cTrab" placeholder="Rua, número, bairro, cidade"></div>
   </div>
@@ -236,7 +242,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 
 // ------------------------------------------------------------ configuração
 const PADRAO = { geminiKey: '', youtubeKey: '', palavra: 'alexa', nomeAss: 'Alexa', nome: 'senhor', cidade: 'Anápolis',
-  voz: 'Charon', sens: 0.5, modelo: 'gemini-2.5-flash-native-audio-latest', volume: 7, casa: '', trabalho: '', carro: false, autoCarro: true, conhecimento: '', tuyaKey: '', tuyaSecret: '', tuyaRegiao: 'us', ganho: 2.5, canal: '', aparelho: 'tablet' };
+  voz: 'Charon', sens: 0.5, modelo: 'gemini-2.5-flash-native-audio-latest', volume: 7, casa: '', trabalho: '', carro: false, autoCarro: true, conhecimento: '', tuyaKey: '', tuyaSecret: '', tuyaRegiao: 'us', ganho: 2.5, canal: '', aparelho: 'tablet', verificarVoz: false, limiarVoz: 0.45 };
 let cfg = { ...PADRAO, ...LS.get('as_cfg', {}) };
 try {
   const m = location.hash.match(/cfg=([^&]+)/);
@@ -264,7 +270,7 @@ const salvarCfg = () => LS.set('as_cfg', cfg);
 function abrirConfig() {
   $('#cGemini').value = cfg.geminiKey; $('#cPalavra').value = cfg.palavra; $('#cNomeAss').value = cfg.nomeAss;
   $('#cNome').value = cfg.nome; $('#cCidade').value = cfg.cidade; $('#cVoz').value = cfg.voz;
-  $('#cSens').value = cfg.sens; $('#cGanho').value = cfg.ganho ?? 2.5; $('#cYt').value = cfg.youtubeKey; $('#cModelo').value = cfg.modelo;
+  $('#cSens').value = cfg.sens; $('#cGanho').value = cfg.ganho ?? 2.5; $('#cVerif').checked = !!cfg.verificarVoz; $('#cLimVoz').value = cfg.limiarVoz ?? 0.45; mostrarVozes(); $('#cYt').value = cfg.youtubeKey; $('#cModelo').value = cfg.modelo;
   $('#cCasa').value = cfg.casa; $('#cTrab').value = cfg.trabalho;
   $('#cConh').value = cfg.conhecimento || ''; $('#cTuyaK').value = cfg.tuyaKey || ''; $('#cTuyaS').value = cfg.tuyaSecret || ''; $('#cTuyaR').value = cfg.tuyaRegiao || 'us'; $('#cAuto').checked = cfg.autoCarro;
   const sp = LS.get('as_splash', ''); $('#prevSplash').src = sp || ''; $('#prevSplash').style.display = sp ? 'block' : 'none';
@@ -279,7 +285,7 @@ $('#fCfg').onsubmit = e => {
   Object.assign(cfg, {
     geminiKey: $('#cGemini').value.trim(), palavra: $('#cPalavra').value, nomeAss: $('#cNomeAss').value.trim() || 'Alexa',
     nome: $('#cNome').value.trim() || 'senhor', cidade: $('#cCidade').value.trim() || 'Anápolis', voz: $('#cVoz').value,
-    sens: +$('#cSens').value, ganho: +$('#cGanho').value, youtubeKey: $('#cYt').value.trim(), modelo: $('#cModelo').value.trim() || PADRAO.modelo,
+    sens: +$('#cSens').value, ganho: +$('#cGanho').value, verificarVoz: $('#cVerif').checked, limiarVoz: +$('#cLimVoz').value, youtubeKey: $('#cYt').value.trim(), modelo: $('#cModelo').value.trim() || PADRAO.modelo,
     casa: $('#cCasa').value.trim(), trabalho: $('#cTrab').value.trim(),
     conhecimento: $('#cConh').value.trim(), tuyaKey: $('#cTuyaK').value.trim(), tuyaSecret: $('#cTuyaS').value.trim(), tuyaRegiao: $('#cTuyaR').value, autoCarro: $('#cAuto').checked,
   });
@@ -821,6 +827,7 @@ function aoQuadro(f) {
   let soma = 0; for (let i = 0; i < f.length; i += 4) soma += f[i] * f[i];
   nivelEntrada = Math.min(1, Math.sqrt(soma / (f.length / 4)) / 6000);
   preBuffer.push(f); if (preBuffer.length > 6) preBuffer.shift();
+  if (cfg.verificarVoz || cadastroVoz) { bufVoz.push(f); bufVozN += f.length; while (bufVozN - bufVoz[0].length > 16000 * 1.6) bufVozN -= bufVoz.shift().length; }
   if (estado === 'ativo' && !falando()) enviarAudio(f);
   if (detector) detector.push(f);
 }
@@ -833,7 +840,51 @@ function aoScore(score) {
 }
 const limiar = () => 1 - cfg.sens;           // sens 0.5 -> limiar 0.5
 
-function aoPalavra() {
+// ------------------------------------------------------------ verificação de voz (só no celular)
+const bufVoz = []; let bufVozN = 0, cadastroVoz = null, spk = null, spkSeq = 0; const spkEsp = new Map();
+const vozes = () => LS.get('as_vozes', []);
+function mostrarVozes() { const v = vozes(); const e = $('#listaVozes'); if (e) e.textContent = v.length ? 'Cadastradas: ' + v.map(x => x.nome).join(', ') : 'Nenhuma voz cadastrada.'; }
+function spkWorker() {
+  if (spk) return spk;
+  spk = new Worker('spkworker.js');
+  spk.onmessage = e => { const m = e.data; const f = spkEsp.get(m.id); if (f) { spkEsp.delete(m.id); f(m); } };
+  return spk;
+}
+function embAgora() {
+  const tot = new Int16Array(bufVozN); let o = 0; for (const f of bufVoz) { tot.set(f, o); o += f.length; }
+  const id = ++spkSeq; spkWorker().postMessage({ tipo: 'emb', id, buf: tot.buffer }, [tot.buffer]);
+  return new Promise(ok => { spkEsp.set(id, ok); setTimeout(() => { if (spkEsp.delete(id)) ok({ tipo: 'erro', msg: 'tempo' }); }, 6000); });
+}
+const cos = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; };
+async function cadastrarAmostra() {
+  const r = await embAgora(); if (r.tipo !== 'emb') { estadoTexto('Erro no cadastro: ' + r.msg); cadastroVoz = null; return; }
+  cadastroVoz.amostras.push(Array.from(r.emb)); bip([880], .08, .2);
+  if (cadastroVoz.amostras.length < 4) { estadoTexto(`Cadastro de ${cadastroVoz.nome}: diga "${nomePalavra()}" de novo (${cadastroVoz.amostras.length + 1}/4)`); return; }
+  const media = new Array(512).fill(0); for (const a of cadastroVoz.amostras) a.forEach((x, i) => media[i] += x);
+  const n = Math.sqrt(media.reduce((s, x) => s + x * x, 0)) || 1;
+  const lista = vozes().filter(v => v.nome !== cadastroVoz.nome); lista.push({ nome: cadastroVoz.nome, emb: media.map(x => x / n) });
+  LS.set('as_vozes', lista); estadoTexto(`Voz de ${cadastroVoz.nome} cadastrada.`); bip([660, 990], .1, .2);
+  cadastroVoz = null; mostrarVozes(); setTimeout(() => estadoTexto(`Diga "${nomePalavra()}"`), 2500);
+}
+$('#bCadVoz').onclick = () => {
+  const nome = (prompt('Nome de quem vai cadastrar a voz:') || '').trim(); if (!nome) return;
+  if (!iniciado) { alert('Toque em Iniciar primeiro.'); return; }
+  bufVoz.length = 0; bufVozN = 0; spkWorker();
+  cadastroVoz = { nome, amostras: [] }; $('#config').classList.remove('on');
+  estadoTexto(`Cadastro de ${nome}: diga "${nomePalavra()}" normalmente (1/4)`);
+};
+$('#bApagaVoz').onclick = () => { if (confirm('Apagar todas as vozes cadastradas?')) { LS.set('as_vozes', []); mostrarVozes(); } };
+
+async function aoPalavra() {
+  if (cadastroVoz) { cadastrarAmostra(); return; }
+  if (cfg.verificarVoz && vozes().length) {
+    const r = await embAgora();
+    if (r.tipo === 'emb') {
+      const melhor = Math.max(...vozes().map(v => cos(r.emb, v.emb)));
+      marca('voz ' + melhor.toFixed(2));
+      if (melhor < (cfg.limiarVoz ?? 0.45)) { estadoTexto('Voz não reconhecida'); setTimeout(() => { if (estado !== 'ativo') estadoTexto(`Diga "${nomePalavra()}"`); }, 2000); return; }
+    }
+  }
   inicioTurno('palavra');
   if (alarmeTocando()) pararAlarme();
   if (falando()) { pararFala(); descartarAudio = true; }
