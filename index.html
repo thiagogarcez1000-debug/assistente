@@ -443,19 +443,37 @@ function carregarYT() {
     window.onYouTubeIframeAPIReady = () => {
       ytPlayer = new YT.Player('yt', {
         playerVars: { autoplay: 1, playsinline: 1, rel: 0 },
-        events: { onReady: () => res(), onStateChange: e => { if (e.data === 0) proximaMusica(); } },
+        events: { onReady: () => res(), onStateChange: e => { if (e.data === 0) proximaMusica(); }, onError: () => proximaMusica() },
       });
     };
     const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api'; document.head.append(s);
   });
   return ytPronto;
 }
+const comTempo = (p, ms) => Promise.race([p, new Promise((_, n) => setTimeout(() => n(new Error('tempo esgotado')), ms))]);
+// Busca vídeos pelo Google (Gemini + pesquisa), sem precisar da API do YouTube
+async function buscarVideosGoogle(pedido) {
+  const corpo = { contents: [{ role: 'user', parts: [{ text: `Encontre no YouTube vídeos oficiais (clipe ou áudio) para tocar: "${pedido}". Se for um gênero ou estilo, escolha músicas populares variadas. Responda SOMENTE com até 8 links completos do YouTube (https://www.youtube.com/watch?v=...), um por linha, sem texto extra.` }] }],
+    tools: [{ google_search: {} }], generationConfig: { temperature: 0.2, thinkingConfig: { thinkingBudget: 0 } } };
+  const r = await comTempo(fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.geminiKey }, body: JSON.stringify(corpo) }), 12000);
+  const j = await r.json(); if (!r.ok) throw new Error(j.error?.message || r.status);
+  const txt = JSON.stringify(j);
+  const ids = [...new Set([...txt.matchAll(/(?:v=|youtu\.be\/|embed\/)([A-Za-z0-9_-]{11})/g)].map(m => m[1]))];
+  return ids.map(id => ({ id, t: pedido }));
+}
 async function tocarMusica(pedido) {
   const chave = cfg.youtubeKey || cfg.geminiKey;
   try {
+    if (!cfg.youtubeKey) {
+      ytFila = await buscarVideosGoogle(pedido);
+      if (!ytFila.length) throw new Error('nada encontrado');
+      ytIdx = 0; $('#musica').classList.add('on'); await comTempo(carregarYT(), 8000); tocarAtual();
+      return `Tocando ${pedido}.`;
+    }
     const u = 'https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&maxResults=15&q=' +
       encodeURIComponent(pedido) + '&key=' + encodeURIComponent(chave);
-    const r = await fetch(u); const j = await r.json();
+    const r = await comTempo(fetch(u), 8000); const j = await r.json();
     if (!r.ok) throw new Error(j.error?.message || r.status);
     ytFila = (j.items || []).map(i => ({ id: i.id.videoId, t: i.snippet.title.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&') }));
     if (!ytFila.length) return 'Não achei nada no YouTube para isso.';
@@ -516,6 +534,7 @@ const DECL = {
   mandar_whatsapp: S('Prepara uma mensagem de WhatsApp para um contato salvo ou número; o usuário toca no botão e envia.', { contato: str('Nome salvo ou número.'), mensagem: str('Texto.') }, ['contato', 'mensagem']),
   listar_dispositivos_casa: S('Lista lâmpadas, tomadas e outros dispositivos do Smart Life/Tuya.'),
   controlar_dispositivo_casa: S('Liga ou desliga uma lâmpada/tomada do Smart Life/Tuya pelo nome.', { nome: str('Nome do dispositivo como está no app.'), ligar: { type: Type.BOOLEAN } }, ['nome', 'ligar']),
+  controlar_pc_sala: S('Controla o computador "PC sala" do usuário pela internet (quando ele disser "PC sala", "no computador", "no PC"). Ações: abrir (programa), site, pesquisar, youtube, volume_subir, volume_descer, mudo, play, proxima, anterior, bloquear, status.', { acao: str('Uma das ações: abrir, site, pesquisar, youtube, volume_subir, volume_descer, mudo, play, proxima, anterior, bloquear, status.'), detalhe: str('Nome do programa, endereço do site, o que pesquisar, ou quantos passos de volume.') }, ['acao']),
   comandar_outro_aparelho: S('Manda um pedido para a outra Alexa do usuário (a do tablet de casa, ou a do celular) pela internet, e devolve a resposta dela. Use quando o usuário pedir algo para "a Alexa de casa", "o tablet", "a sala", ou algo que só o outro aparelho faz (tocar música lá, timer lá, luzes, falar algo lá).', { pedido: str('O pedido, em uma frase, como o usuário falaria para ela.') }, ['pedido']),
   encerrar_conversa: S('Encerra a conversa e volta a esperar a palavra de ativação. Use quando o usuário agradecer ou disser que é só isso.'),
 };
@@ -627,6 +646,12 @@ const FUNCOES = {
     return res.join('; ');
   },
   comandar_outro_aparelho: ({ pedido }) => enviarParaOutro(pedido),
+  controlar_pc_sala: ({ acao, detalhe }) => {
+    if (!cfg.canal) return 'A ligação com o PC não está configurada.';
+    const id = Math.random().toString(36).slice(2, 10);
+    publicar({ tipo: 'pc', id, acao, detalhe: detalhe || '' });
+    return new Promise(ok => { esperando.set(id, ok); setTimeout(() => { if (esperando.delete(id)) ok('O PC sala não respondeu (pode estar desligado ou com o agente fechado).'); }, 15000); });
+  },
   encerrar_conversa: () => { fimPedido = true; if (!falando()) setTimeout(() => { if (!falando()) { fimPedido = false; desativar(); } }, 1200); return 'ok'; },
 };
 
