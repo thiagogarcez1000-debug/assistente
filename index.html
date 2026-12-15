@@ -1176,6 +1176,8 @@ $('#bIniciar').onclick = async () => {
       ? 'Permita o uso do microfone para o site (cadeado na barra de endereço).' : 'Erro ao iniciar: ' + (e.message || e);
   }
 };
+// abriu escondido (atrás do Waze, por exemplo): o Android não libera o microfone; tenta de novo quando a Alexa voltar para a frente
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !iniciado && cfg.geminiKey && $('#msgErro').textContent) setTimeout(() => $('#bIniciar').click(), 400); });
 if (!cfg.geminiKey) abrirConfig();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 
