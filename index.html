@@ -80,6 +80,8 @@ body.carro #estado{font-size:30px}
 body.carro #legenda{font-size:26px}
 body.carro #centro{grid-column:1/-1}
 body.carro #musica{width:min(240px,30vw);opacity:.9}
+#musica.aud #ytbox{display:none}
+#musica.aud{background:#0b1522;padding:10px 12px}
 body.carro #bCarro{background:var(--ouro);color:#1b1000;border:0;font-weight:600}
 #rota{position:fixed;left:50%;top:22px;transform:translateX(-50%);display:none;gap:12px;z-index:8;flex-wrap:wrap;justify-content:center;background:#0b1522;padding:16px;box-shadow:0 10px 40px rgba(0,0,0,.6);border-radius:24px;border:1px solid var(--linha)}
 #rota.on{display:flex}
@@ -214,6 +216,11 @@ input:focus,select:focus{outline:2px solid var(--ciano);border-color:transparent
   </div>
   <label for="cWaze">Abrir o Waze sozinho <small>(link do webhook do MacroDroid; vazio = pede um toque na tela)</small></label>
   <input id="cWaze" placeholder="https://trigger.macroclub.app/...">
+  <label for="cCel">Ligações pelo celular <small>(link do webhook do MacroDroid do celular; o tablet não tem chip)</small></label>
+  <input id="cCel" placeholder="https://trigger.macrodroid.com/.../ligar">
+  <label>Minhas músicas <small>(guardadas no tablet, tocam sem internet; pastas viram estilos)</small> · <span id="musTotal"></span></label>
+  <div style="display:flex;gap:8px;flex-wrap:wrap"><label class="btn" for="cMus">Adicionar músicas</label><label class="btn" for="cMusPasta">Adicionar pasta</label><button type="button" class="btn" id="bMusApaga">Apagar todas</button></div>
+  <input id="cMus" type="file" accept="audio/*" multiple hidden><input id="cMusPasta" type="file" webkitdirectory multiple hidden>
   <label for="cSplash">Imagem de abertura ao ligar o carro <small>(ex.: o símbolo do seu carro; PNG ou JPG)</small></label>
   <input id="cSplash" type="file" accept="image/*"><img id="prevSplash" alt="">
   <label style="display:flex;gap:10px;align-items:center"><input id="cAuto" type="checkbox" style="width:auto"> Ao ligar o carro (começar a carregar), mostrar a abertura e entrar no Modo carro</label>
@@ -232,6 +239,7 @@ input:focus,select:focus{outline:2px solid var(--ciano);border-color:transparent
   <div class="acoes"><button type="button" class="btn" id="bCancelar">Cancelar</button><button class="btn prim">Salvar</button></div>
 </form></div>
 
+<script src="midia.js"></script>
 <script src="painel.js"></script>
 <script type="module">
 import { GoogleGenAI, Modality, Type, StartSensitivity, EndSensitivity } from './genai.mjs';
@@ -245,7 +253,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 
 // ------------------------------------------------------------ configuração
 const PADRAO = { geminiKey: '', youtubeKey: '', palavra: 'alexa', nomeAss: 'Alexa', nome: 'senhor', cidade: 'Anápolis',
-  voz: 'Charon', sens: 0.5, modelo: 'gemini-2.5-flash-native-audio-latest', volume: 7, casa: '', trabalho: '', wazeAuto: '', carro: false, autoCarro: false, conhecimento: '', tuyaKey: '', tuyaSecret: '', tuyaRegiao: 'us', ganho: 1.5, canal: '', aparelho: 'tablet', verificarVoz: false, limiarVoz: 0.45 };
+  voz: 'Charon', sens: 0.5, modelo: 'gemini-2.5-flash-native-audio-latest', volume: 7, casa: '', trabalho: '', wazeAuto: '', celLigar: '', carro: false, autoCarro: false, conhecimento: '', tuyaKey: '', tuyaSecret: '', tuyaRegiao: 'us', ganho: 1.5, canal: '', aparelho: 'tablet', verificarVoz: false, limiarVoz: 0.45 };
 let cfg = { ...PADRAO, ...LS.get('as_cfg', {}) };
 try {
   const m = location.hash.match(/cfg=([^&]+)/);
@@ -274,12 +282,19 @@ function abrirConfig() {
   $('#cGemini').value = cfg.geminiKey; $('#cPalavra').value = cfg.palavra; $('#cNomeAss').value = cfg.nomeAss;
   $('#cNome').value = cfg.nome; $('#cCidade').value = cfg.cidade; $('#cVoz').value = cfg.voz;
   $('#cSens').value = cfg.sens; $('#cGanho').value = cfg.ganho ?? 2.5; $('#cVerif').checked = !!cfg.verificarVoz; $('#cLimVoz').value = cfg.limiarVoz ?? 0.45; mostrarVozes(); $('#cYt').value = cfg.youtubeKey; $('#cModelo').value = cfg.modelo;
-  $('#cCasa').value = cfg.casa; $('#cTrab').value = cfg.trabalho; $('#cWaze').value = cfg.wazeAuto || '';
+  $('#cCasa').value = cfg.casa; $('#cTrab').value = cfg.trabalho; $('#cWaze').value = cfg.wazeAuto || ''; $('#cCel').value = cfg.celLigar || ''; $('#musTotal').textContent = (window.Midia?.total() || 0) + ' música(s)';
   $('#cConh').value = cfg.conhecimento || ''; $('#cTuyaK').value = cfg.tuyaKey || ''; $('#cTuyaS').value = cfg.tuyaSecret || ''; $('#cTuyaR').value = cfg.tuyaRegiao || 'us'; $('#cAuto').checked = cfg.autoCarro;
   const sp = LS.get('as_splash', ''); $('#prevSplash').src = sp || ''; $('#prevSplash').style.display = sp ? 'block' : 'none';
   $('#config').classList.add('on');
 }
 $('#bConfig').onclick = abrirConfig;
+for (const id of ['#cMus', '#cMusPasta']) $(id).onchange = async e => {
+  const fs = [...e.target.files]; if (!fs.length) return;
+  try { const n = await window.Midia.importar(fs, t => $('#musTotal').textContent = t); $('#musTotal').textContent = `${window.Midia.total()} música(s) · ${n} nova(s)`; }
+  catch (er) { $('#musTotal').textContent = 'Erro: ' + er.message; }
+  e.target.value = '';
+};
+$('#bMusApaga').onclick = async () => { if (confirm('Apagar todas as músicas guardadas no tablet?')) { await window.Midia.apagarTudo(); $('#musTotal').textContent = '0 música(s)'; } };
 $('#bCancelar').onclick = () => $('#config').classList.remove('on');
 $('#fCfg').onsubmit = e => {
   e.preventDefault();
@@ -289,7 +304,7 @@ $('#fCfg').onsubmit = e => {
     geminiKey: $('#cGemini').value.trim(), palavra: $('#cPalavra').value, nomeAss: $('#cNomeAss').value.trim() || 'Alexa',
     nome: $('#cNome').value.trim() || 'senhor', cidade: $('#cCidade').value.trim() || 'Anápolis', voz: $('#cVoz').value,
     sens: +$('#cSens').value, ganho: +$('#cGanho').value, verificarVoz: $('#cVerif').checked, limiarVoz: +$('#cLimVoz').value, youtubeKey: $('#cYt').value.trim(), modelo: $('#cModelo').value.trim() || PADRAO.modelo,
-    casa: $('#cCasa').value.trim(), trabalho: $('#cTrab').value.trim(), wazeAuto: $('#cWaze').value.trim(),
+    casa: $('#cCasa').value.trim(), trabalho: $('#cTrab').value.trim(), wazeAuto: $('#cWaze').value.trim(), celLigar: $('#cCel').value.trim(),
     conhecimento: $('#cConh').value.trim(), tuyaKey: $('#cTuyaK').value.trim(), tuyaSecret: $('#cTuyaS').value.trim(), tuyaRegiao: $('#cTuyaR').value, autoCarro: $('#cAuto').checked,
   });
   salvarCfg();
@@ -511,11 +526,17 @@ async function tocarMusica(pedido) {
 }
 function tocarAtual() {
   const v = ytFila[ytIdx]; if (!v || !ytPlayer) return;
+  window.Midia?.parar();
   ytPlayer.loadVideoById(v.id); ytPlayer.setVolume(ytVol);
   $('#musTit').textContent = v.t; $('#musica').classList.add('on');
 }
 function proximaMusica() { if (ytIdx + 1 < ytFila.length) { ytIdx++; tocarAtual(); } }
-function abaixarMusica(sim) { try { ytPlayer?.setVolume(sim ? Math.min(ytVol, 12) : ytVol); } catch {} }
+function abaixarMusica(sim) { try { ytPlayer?.setVolume(sim ? Math.min(ytVol, 12) : ytVol); } catch {} window.Midia?.abaixar(sim); }
+window.pararYoutube = () => { try { ytPlayer?.stopVideo(); } catch {} };
+window.pausarYoutube = () => { try { ytPlayer?.pauseVideo(); } catch {} };
+window.retomarYoutube = () => { try { ytPlayer?.playVideo(); } catch {} };
+window.proximaYoutube = () => proximaMusica();
+window.anteriorYoutube = () => { if (ytIdx > 0) { ytIdx--; tocarAtual(); } };
 
 // ------------------------------------------------------------ ferramentas para o Gemini
 const S = (description, props, required = []) => props ? ({ description, parameters: { type: Type.OBJECT, properties: props, required } }) : ({ description });
@@ -540,8 +561,11 @@ const DECL = {
   modo_noturno: S('Liga ou desliga o modo noturno (tela escura).', { ligar: { type: Type.BOOLEAN } }, ['ligar']),
   modo_carro: S('Liga ou desliga o modo carro (abre o painel de instrumentos digital e respostas bem curtas).', { ligar: { type: Type.BOOLEAN } }, ['ligar']),
   painel_carro: S('Controla o painel de instrumentos digital do carro e lê os dados dele em tempo real (velocidade, viagem, média, máxima, rumo, altitude, força G, bateria; com OBD2: rotação, temperatura do motor, combustível, tensão). Use "status" para qualquer pergunta sobre velocidade, viagem, consumo ou o carro.',
-    { acao: { type: Type.STRING, enum: ['abrir', 'fechar', 'status', 'tema_sport', 'tema_eco', 'tema_noite', 'zerar_viagem', 'limite', 'conectar_obd'] }, valor: { type: Type.NUMBER, description: 'para limite: velocidade em km/h do alerta (0 desliga)' } }, ['acao']),
-  navegar: S('Abre a rota no Waze ou Google Maps e mostra o mapa do destino. Destino pode ser "casa", "trabalho", um local salvo, um endereço ou um lugar ("posto mais perto").', { destino: str('casa, trabalho, nome de local salvo, endereço ou lugar'), app: str('waze (padrão) ou maps') }, ['destino']),
+    { acao: { type: Type.STRING, enum: ['abrir', 'fechar', 'status', 'mapa', 'forca_g', 'ampliar', 'tela_normal', 'cancelar_rota', 'tema_sport', 'tema_eco', 'tema_noite', 'zerar_viagem', 'limite', 'conectar_obd'] }, valor: { type: Type.NUMBER, description: 'para limite: velocidade em km/h do alerta (0 desliga)' } }, ['acao']),
+  navegar: S('Navega até um destino ("me leva para..."). Padrão: rota no mapa do canto do painel do carro, com voz de navegação (funciona até sem internet se a rota já foi feita antes). Só use app "waze" ou "maps" se o usuário pedir esses apps pelo nome. Destino: "casa", "trabalho", local salvo, endereço ou lugar.', { destino: str('casa, trabalho, nome de local salvo, endereço ou lugar'), app: str('painel (padrão), waze ou maps') }, ['destino']),
+  tocar_radio: S('Toca uma rádio pela internet ("toca a rádio X", "rádio sertaneja", "uma rádio de notícias"). Os botões do rádio do carro/volante passam de estação.', { pedido: str('nome da rádio ou estilo; vazio = a última') }),
+  minhas_musicas: S('Toca as músicas guardadas no tablet (funcionam sem internet). Use quando pedir "minhas músicas", "música do tablet", ou quando não tiver internet.', { pedido: str('música, artista ou pasta/estilo; vazio = todas aleatórias') }),
+  fazer_ligacao: S('Faz uma ligação telefônica pelo celular do usuário (o tablet não tem chip) para um contato salvo ou número.', { contato: str('nome do contato salvo ou número com DDD') }, ['contato']),
   salvar_local: S('Grava um local com nome para usar depois ("salva aqui como...", "salva o endereço X como..."). Sem endereço, grava a posição atual do GPS.', { nome: str('Nome do local, ex.: casa da minha mãe, posto do Zé.'), endereco: str('Endereço; vazio = posição atual do GPS.') }, ['nome']),
   listar_locais: S('Lista os locais salvos.'),
   apagar_local: S('Apaga um local salvo.', { nome: str('Nome do local.') }, ['nome']),
@@ -575,7 +599,7 @@ const FUNCOES = {
     agenda = ['todos', 'tudo', 'todas'].includes(f) ? [] : agenda.filter(a => a.tipo !== f && !a.texto.toLowerCase().includes(f));
     salvarAgenda(); renderAgenda(); return `${antes - agenda.length} cancelado(s).`;
   },
-  parar: () => { pararAlarme(); try { ytPlayer?.stopVideo(); } catch {} $('#musica').classList.remove('on'); return 'Parado.'; },
+  parar: () => { pararAlarme(); try { ytPlayer?.stopVideo(); } catch {} window.Midia?.parar(); try { speechSynthesis.cancel(); } catch {} $('#musica').classList.remove('on'); return 'Parado.'; },
   adicionar_na_lista: ({ itens, lista: l }) => { const k = lista(l); for (const i of itens) if (!listas[k].includes(i)) listas[k].push(i); salvarListas(); return `Lista ${k}: ${listas[k].join(', ')}`; },
   remover_da_lista: ({ itens, lista: l }) => { const k = lista(l); const rm = itens.map(i => i.toLowerCase()); listas[k] = listas[k].filter(i => !rm.some(r => i.toLowerCase().includes(r))); salvarListas(); return `Lista ${k}: ${listas[k].join(', ') || 'vazia'}`; },
   ler_lista: ({ lista: l }) => { const k = lista(l); return listas[k].length ? `Lista ${k}: ${listas[k].join(', ')}` : `A lista ${k} está vazia.`; },
@@ -585,9 +609,13 @@ const FUNCOES = {
     const dia = i => `mín ${Math.round(d.temperature_2m_min[i])}, máx ${Math.round(d.temperature_2m_max[i])}, ${CLIMA[d.weather_code[i]] || 'variável'}, chuva ${d.precipitation_probability_max[i]}%`;
     return `${c.lugar}: agora ${Math.round(c.current.temperature_2m)} graus (sensação ${Math.round(c.current.apparent_temperature)}), ${CLIMA[c.current.weather_code] || 'variável'}, umidade ${c.current.relative_humidity_2m}%. Hoje: ${dia(0)}. Amanhã: ${dia(1)}. Depois de amanhã: ${dia(2)}.`;
   },
-  tocar_musica: ({ pedido }) => tocarMusica(pedido),
+  tocar_musica: ({ pedido }) => navigator.onLine ? tocarMusica(pedido) : window.Midia.tocarLocal(pedido),
+  tocar_radio: ({ pedido }) => window.Midia.tocarRadio(pedido),
+  minhas_musicas: ({ pedido }) => window.Midia.tocarLocal(pedido || ''),
+  fazer_ligacao: ({ contato }) => fazerLigacao(contato),
   controlar_musica: ({ acao }) => {
     const a = String(acao).toLowerCase();
+    if (window.Midia?.modo()) return window.Midia.controlar(acao);
     if (!ytPlayer && ytFila.length && (a.startsWith('cont') || a.startsWith('volt'))) { $('#musica').classList.add('on'); return carregarYT().then(() => { tocarAtual(); return 'Retomando: ' + (ytFila[ytIdx]?.t || 'música'); }); }
     if (!ytPlayer) return 'Nada tocando.';
     if (a.startsWith('paus')) ytPlayer.pauseVideo();
@@ -603,7 +631,7 @@ const FUNCOES = {
     else if (a.startsWith('dimin') || a.startsWith('baix')) v -= nivel ? +nivel : 2;
     else if (nivel != null) v = +nivel;
     cfg.volume = Math.max(0, Math.min(10, Math.round(v))); salvarCfg();
-    saida.gain.value = cfg.volume / 7; ytVol = cfg.volume * 10; abaixarMusica(estado === 'ativo');
+    saida.gain.value = cfg.volume / 7; ytVol = cfg.volume * 10; window.Midia?.volume(cfg.volume / 10); abaixarMusica(estado === 'ativo');
     return `Volume ${cfg.volume}.`;
   },
   modo_noturno: ({ ligar }) => { document.body.classList.toggle('noite', !!ligar); return ligar ? 'Modo noturno ligado.' : 'Modo noturno desligado.'; },
@@ -613,11 +641,15 @@ const FUNCOES = {
                  : 'Modo carro desligado; pode voltar ao jeito normal.';
   },
   painel_carro: ({ acao, valor }) => {
+    if (acao === 'tela_normal' && window.__wazeAberto && cfg.wazeAuto) {   // estava no Waze: traz a Alexa de volta
+      window.__wazeAberto = false;
+      fetch(cfg.wazeAuto + (cfg.wazeAuto.includes('?') ? '&' : '?') + 'link=' + encodeURIComponent(location.origin + location.pathname), { mode: 'no-cors' }).catch(() => {});
+    }
     if (acao === 'abrir' && !cfg.carro) setCarro(true);
     if (acao === 'fechar' && cfg.carro) setCarro(false);
     return window.Painel ? window.Painel.comando(acao, valor) : 'Painel indisponível.';
   },
-  navegar: ({ destino, app }) => abrirRota(destino, app),
+  navegar: ({ destino, app }) => { const a = String(app || '').toLowerCase(); return a.startsWith('w') || a.startsWith('m') || !window.Painel ? abrirRota(destino, app) : navegarPainel(destino); },
   salvar_local: async ({ nome, endereco }) => {
     const l = LS.get('as_locais', {}); const k = String(nome).toLowerCase().trim();
     if (endereco && String(endereco).trim()) { l[k] = { nome, end: String(endereco).trim() }; LS.set('as_locais', l); return `Local "${nome}" salvo: ${endereco}.`; }
@@ -704,7 +736,7 @@ Use as ferramentas sempre que fizer sentido: timers, alarmes, lembretes (calcule
 Para notícias, placares, preços e fatos atuais, use a pesquisa do Google se estiver disponível; se não estiver, diga com honestidade que não consegue ver notícias agora.
 Você também conversa, explica, faz contas, conversões, traduções, receitas, piadas e curiosidades, como uma Alexa muito mais esperta.
 Rotina "bom dia": diga a hora, o tempo de hoje, o que há marcado na agenda e, se puder pesquisar, uma manchete. Rotina "boa noite": deseje boa noite, ligue o modo noturno e diga o primeiro alarme de amanhã, se houver.
-${cfg.carro ? 'MODO CARRO LIGADO: o usuário está dirigindo. Responda com no máximo uma frase curta, nunca peça para ele ler ou tocar na tela, avise sobre segurança se ele pedir algo perigoso ao volante. Para rotas use navegar (casa e trabalho já estão salvos). O painel de instrumentos está na tela: para velocidade, viagem, média, rotação, combustível etc. use painel_carro com acao status; para mudar tema, zerar viagem ou alerta de velocidade use painel_carro.\n' : ''}Para rotas e "me leva para..." use navegar.
+${cfg.carro ? 'MODO CARRO LIGADO: o usuário está dirigindo. Responda com no máximo uma frase curta, nunca peça para ele ler ou tocar na tela, avise sobre segurança se ele pedir algo perigoso ao volante. Para rotas use navegar (casa e trabalho já estão salvos). Para "me leva para..." use navegar (padrão: mapa no canto do painel com voz; Waze só se ele pedir o Waze pelo nome). "Ampliar a tela/mapa" = painel_carro ampliar; "voltar à tela normal" = painel_carro tela_normal (também traz a Alexa de volta se o Waze estiver na frente). Rádio: tocar_radio. Sem internet ou "minhas músicas": minhas_musicas. Ligações: fazer_ligacao. O painel de instrumentos está na tela: para velocidade, viagem, média, rotação, combustível etc. use painel_carro com acao status; para mudar tema, zerar viagem ou alerta de velocidade use painel_carro.\n' : ''}Para rotas e "me leva para..." use navegar.
 ESPECIALIDADE: você também é especialista sênior em TI, redes e infraestrutura (Windows, AD, DNS, DHCP, TCP/IP, VLANs, MikroTik, UniFi/Omada, fibra GPON com OLT/ONUs, servidores, Python e sistemas web). Dê diagnósticos práticos. Aqui no tablet você tem ip_publico, consultar_dns, site_no_ar e testar_internet; ping e comandos do Windows só existem na versão do PC (diga isso se pedirem).
 CASA INTELIGENTE: listar_dispositivos_casa e controlar_dispositivo_casa (lâmpadas e tomadas do Smart Life/Tuya).
 Use olhar_camera quando o usuário pedir para você ver, ler ou identificar algo ("o que é isso?", "lê isso aqui").
@@ -846,7 +878,7 @@ function aoMensagem(m, s) {
       if (p.inlineData?.data && /audio/.test(p.inlineData.mimeType || 'audio')) { if (!__aud1) { __aud1 = true; marca('1o_audio'); } tocarPcm(p.inlineData.data); ultimaAtividade = Date.now(); }
     }
     if (sc.turnComplete) { marca('fim_turno'); if (remotoAtual) { const r = remotoAtual; remotoAtual = null; publicar({ tipo: 'resp', id: r.id, texto: r.txt.trim() || 'feito' }); } }
-    if (sc.turnComplete) { descartarAudio = false; ultimaAtividade = Date.now(); novaLegenda = true; __respondeu = true; if (estado === 'ativo' && !turnoAberto) estadoTexto('Pode continuar…'); }
+    if (sc.turnComplete) { guardarQA(legEu, legEle); descartarAudio = false; ultimaAtividade = Date.now(); novaLegenda = true; __respondeu = true; if (estado === 'ativo' && !turnoAberto) estadoTexto('Pode continuar…'); }
   }
   if (m.toolCall?.functionCalls?.length) executarFerramentas(m.toolCall.functionCalls, s);
 }
@@ -982,6 +1014,7 @@ async function aoPalavra() {
       if (melhor < (cfg.limiarVoz ?? 0.45)) { estadoTexto('Voz não reconhecida'); setTimeout(() => { if (estado !== 'ativo') estadoTexto(`Diga "${nomePalavra()}"`); }, 2000); return; }
     }
   }
+  if (semInternet()) { if (alarmeTocando()) pararAlarme(); ouvirOffline(); return; }
   inicioTurno('palavra');
   if (alarmeTocando()) pararAlarme();
   if (falando()) { pararFala(); descartarAudio = true; }
@@ -1248,6 +1281,106 @@ function resolverDestino(d) {
   if (/^(o |meu |pro |para o )?(trabalho|servi[cç]o)$/.test(t)) return cfg.trabalho ? { nome: 'trabalho', end: cfg.trabalho } : { nome: 'trabalho', falta: 'trabalho' };
   return { nome: d, end: d };
 }
+async function geocodificar(txt) {
+  const cache = LS.get('as_geo', {}), k = normTxt(txt);
+  if (cache[k]) return cache[k];
+  const p = LS.get('as_ultpos', null), vb = p ? `&viewbox=${p.lon - 1},${p.lat + 1},${p.lon + 1},${p.lat - 1}` : '';
+  const j = await (await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=br&accept-language=pt-BR${vb}&q=${encodeURIComponent(txt)}`)).json();
+  if (!j[0]) throw new Error('Não achei esse endereço no mapa.');
+  cache[k] = { lat: +j[0].lat, lon: +j[0].lon }; LS.set('as_geo', cache); return cache[k];
+}
+async function navegarPainel(destino) {
+  const r = resolverDestino(destino);
+  if (r.falta) return `O endereço de ${r.falta} não está salvo. Peça para o usuário cadastrar em Configurações quando o carro estiver parado.`;
+  if (!cfg.carro) setCarro(true);
+  let c;
+  if (r.ll) { const [lat, lon] = String(r.ll).split(',').map(Number); c = { lat, lon }; }
+  else c = await geocodificar(r.end + (/an[aá]polis|goi[aá]s|\bgo\b/i.test(r.end) || /perto/i.test(r.end) ? '' : ', ' + cfg.cidade));
+  return window.Painel.navegar({ nome: r.nome, ...c });
+}
+function fazerLigacao(contato) {
+  const c = LS.get('as_contatos', {}), k = String(contato).toLowerCase().trim();
+  let n = c[k] || c[Object.keys(c).find(x => x.includes(k) || k.includes(x)) || ''] || String(contato).replace(/\D/g, '');
+  if (!n || n.length < 8) return `Não tenho o número de ${contato}. Peça para ele dizer "salva o contato ${contato}, número tal".`;
+  n = n.replace(/^55(?=\d{10,11}$)/, '');
+  if (!cfg.celLigar) return 'O tablet não tem chip para ligar. Falta ligar o celular do usuário: instalar o MacroDroid no celular com a macro de ligação e colar o link dela em Configurações > "Ligações pelo celular". Explique em uma frase.';
+  fetch(cfg.celLigar + (cfg.celLigar.includes('?') ? '&' : '?') + 'numero=' + encodeURIComponent(n), { mode: 'no-cors' }).catch(() => {});
+  return `Ligando pelo celular para ${contato}. A chamada sai no celular (e no som do carro, se o celular estiver no Bluetooth).`;
+}
+// fala com a voz do próprio aparelho (funciona sem internet): navegação e modo offline
+function falarLocal(texto) {
+  try {
+    const u = new SpeechSynthesisUtterance(texto); u.lang = 'pt-BR'; u.rate = 1.05;
+    const v = speechSynthesis.getVoices().find(x => /pt[-_]BR/i.test(x.lang)); if (v) u.voice = v;
+    abaixarMusica(true); u.onend = () => { if (estado !== 'ativo') abaixarMusica(false); };
+    speechSynthesis.speak(u);
+  } catch {}
+}
+window.falarLocal = falarLocal;
+const normTxt = t => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\b(alexa|jarvis|hey|ei|por favor|me diga|me fala)\b/g, ' ').replace(/\s+/g, ' ').trim();
+// memória do que já foi perguntado: sem internet, ela responde o que já respondeu antes
+const memQA = LS.get('as_qa', []);
+function guardarQA(q, a) {
+  q = String(q || '').trim(); a = String(a || '').trim(); const k = normTxt(q);
+  if (k.length < 4 || a.length < 2 || /^\(pelo celular\)/.test(q)) return;
+  const i = memQA.findIndex(x => x.k === k); if (i >= 0) memQA.splice(i, 1);
+  memQA.push({ k, a, t: Date.now() }); while (memQA.length > 500) memQA.shift();
+  LS.set('as_qa', memQA);
+}
+function buscarQA(q) {
+  const ws = new Set(normTxt(q).split(' ').filter(w => w.length > 2)); if (!ws.size) return null;
+  let melhor = null, nota = 0;
+  for (const x of memQA) {
+    const xs = new Set(x.k.split(' ').filter(w => w.length > 2)); let em = 0; for (const w of ws) if (xs.has(w)) em++;
+    const j = em / (ws.size + xs.size - em); if (j > nota) { nota = j; melhor = x; }
+  }
+  return nota >= 0.5 ? melhor.a : null;
+}
+const semInternet = () => !navigator.onLine || (!pronto && falhasRede >= 2);
+async function ouvirOffline() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { falarLocal('Estou sem internet e este aparelho não entende voz sem internet. Posso tocar suas músicas se você tocar na tela.'); return; }
+  bip([660, 990], .09, .18); estadoTexto('Sem internet · pode falar'); abaixarMusica(true);
+  try { window._mic?.stream.getTracks().forEach(t => t.stop()); } catch {}
+  const texto = await new Promise(ok => {
+    let feito = false; const r = new SR(); r.lang = 'pt-BR'; r.interimResults = false; r.maxAlternatives = 1;
+    try { r.processLocally = true; } catch {}
+    r.onresult = e => { feito = true; ok(e.results[0][0].transcript); };
+    r.onerror = () => { if (!feito) { feito = true; ok(''); } }; r.onend = () => { if (!feito) { feito = true; ok(''); } };
+    try { r.start(); } catch { ok(''); }
+    setTimeout(() => { try { r.stop(); } catch {} }, 8000);
+  });
+  try { await reiniciarMicrofone(); } catch {}
+  novaLegenda = true; if (texto) legenda(texto, 'eu');
+  const resp = texto ? await comandoOffline(texto).catch(e => e.message || 'Não consegui.') : 'Não entendi. Sem internet eu entendo pouca coisa.';
+  legenda(' ' + resp, 'ele'); falarLocal(resp);
+  estadoTexto(`Diga "${nomePalavra()}" · sem internet`);
+}
+async function comandoOffline(t) {
+  const n = normTxt(t), F = FUNCOES;
+  let m;
+  if (/\b(que horas|horas sao|que dia|data de hoje)\b/.test(n)) return agoraTexto();
+  if ((m = n.match(/\b(timer|temporizador|cronometro)\b.*?(\d+)\s*(segundo|minuto|hora)/))) return F.criar_timer({ duracao_segundos: +m[2] * { segundo: 1, minuto: 60, hora: 3600 }[m[3]] });
+  if (/\b(proxima|pula|passa)\b/.test(n)) return F.controlar_musica({ acao: 'proxima' });
+  if (/\b(pausa|pausar)\b/.test(n)) return F.controlar_musica({ acao: 'pausar' });
+  if (/\b(continua|volta a tocar|despausa)\b/.test(n)) return F.controlar_musica({ acao: 'continuar' });
+  if (/\b(aumenta|sobe|mais alto)\b/.test(n)) return F.ajustar_volume({ acao: 'aumentar' });
+  if (/\b(abaixa|diminui|mais baixo)\b/.test(n)) return F.ajustar_volume({ acao: 'diminuir' });
+  if ((m = n.match(/\b(toca|tocar|coloca|bota|poe)\b(.*)/))) return window.Midia.tocarLocal(m[2].replace(/\b(radio)\b/g, ''));
+  if ((m = n.match(/\b(me leva|leva eu|ir para|ir pra|vamos para|vamos pra|rota para|rota pra|navega para|navegar para)\b(.*)/))) return navegarPainel(m[2].replace(/^\s*(a|o|ao|na|no|pra|para)\s+/, '').trim() || 'casa');
+  if (/\b(pare|parar|chega|silencio|desliga a musica)\b/.test(n) || n === 'para') return F.parar();
+  if (/\b(cancela|cancelar) (a )?rota\b/.test(n)) return window.Painel.comando('cancelar_rota');
+  if (/\b(amplia|ampliar|tela cheia|aumenta o mapa)\b/.test(n)) return window.Painel.comando('ampliar');
+  if (/\b(tela normal|volta o painel|diminui o mapa|volta pro painel)\b/.test(n)) return window.Painel.comando('tela_normal');
+  if (/\bmapa\b/.test(n)) return window.Painel.comando('mapa');
+  if (/\bforca g\b/.test(n)) return window.Painel.comando('forca_g');
+  if (/\b(velocidade|media|viagem|quilometr|maxima)\b/.test(n)) return window.Painel.status();
+  if (/\b(lista|compras)\b/.test(n)) return F.ler_lista({});
+  if (/\b(liga|ligar|ligacao)\b/.test(n)) return 'Sem internet não consigo mandar a ligação para o celular.';
+  const r = buscarQA(t); if (r) return r;
+  return 'Estou sem internet agora. Isso eu ainda não sei responder sozinha; quando a internet voltar eu respondo.';
+}
+
 let rotaTimer = null;
 function abrirRota(destino, app) {
   const r = resolverDestino(destino);
@@ -1262,6 +1395,7 @@ function abrirRota(destino, app) {
   $('#rota').classList.add('on');
   clearTimeout(rotaTimer); rotaTimer = setTimeout(() => $('#rota').classList.remove('on'), 90000);
   if (cfg.wazeAuto && !String(app || '').toLowerCase().startsWith('m')) {
+    window.__wazeAberto = true;
     const link = r.ll ? `waze://?ll=${r.ll}&navigate=yes` : `waze://?q=${q}&navigate=yes`;
     const sep = cfg.wazeAuto.includes('?') ? '&' : '?';
     fetch(cfg.wazeAuto + sep + 'link=' + encodeURIComponent(link), { mode: 'no-cors' }).catch(() => {});
@@ -1279,6 +1413,7 @@ for (const b of document.querySelectorAll('[data-dest]')) b.onclick = () => {
 $('#bFalar').onclick = () => $('#orbe').click();
 $('#bCarro').onclick = () => { setCarro(!cfg.carro); if (iniciado) aviso(cfg.carro ? 'O usuário ligou o modo carro: ele vai dirigir. Confirme em poucas palavras e, daqui em diante, responda com uma frase curta.' : 'O usuário desligou o modo carro.'); };
 if (cfg.carro) { document.body.classList.add('carro'); window.Painel?.abrir(); }
+window.Midia?.volume(cfg.volume / 10);
 window.__falar = () => $('#orbe').click();
 window.__sairCarro = () => { setCarro(false); if (iniciado) aviso('O usuário desligou o modo carro.'); };
 window.bipPainel = () => bip([1320, 880, 1320], .12, .35);

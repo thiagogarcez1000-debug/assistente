@@ -34,6 +34,25 @@ body.painel #musica{left:18px;bottom:14px;width:210px;z-index:5;border-color:var
 #painel .pMeio{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,.9fr) minmax(0,1.25fr);align-items:center;gap:10px;min-height:0}
 #painel canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 #painel .pGau{position:relative;height:100%;min-height:0;display:flex;align-items:center;justify-content:center}
+#painel .pDir{border-radius:18px;overflow:hidden}
+#pMapa{position:absolute;inset:0;display:none;background:#0b0d12;border:1px solid var(--pl);border-radius:18px}
+#painel.mMapa #pMapa{display:block}
+#painel.mMapa #pcDir{visibility:hidden}
+#pNav{position:absolute;left:8px;right:8px;top:8px;z-index:500;display:none;gap:12px;align-items:center;background:rgba(8,9,12,.92);border:1px solid var(--pl);border-radius:14px;padding:8px 12px}
+#painel.mMapa #pNav.on{display:flex}
+#pNav .seta{font-size:40px;line-height:1;color:var(--pa);min-width:44px;text-align:center}
+#pNav .txt{font:600 18px/1.2 Inter,sans-serif}
+#pNav .dist{font:700 26px Rajdhani,sans-serif;color:var(--pc)}
+#pNav .resto{font:500 14px Inter,sans-serif;color:#8b93a3}
+#pVelMapa{position:absolute;left:12px;top:110px;z-index:500;display:none;background:rgba(8,9,12,.9);border:2px solid var(--pa);border-radius:50%;width:96px;height:96px;align-items:center;justify-content:center;flex-direction:column;font:700 38px/1 Rajdhani,sans-serif}
+#pVelMapa small{font-size:13px;color:#8b93a3}
+#pSairFull{position:absolute;right:12px;bottom:12px;z-index:500;display:none;background:#11131a;border:1px solid var(--pl);color:#fff;border-radius:12px;padding:12px 18px;font:700 18px Rajdhani,sans-serif;letter-spacing:1px}
+#painel.mFull .pDir{position:fixed;inset:0;z-index:6;border-radius:0}
+#painel.mFull #pMapa{border-radius:0;border:0}
+#painel.mFull #pVelMapa,#painel.mFull #pSairFull{display:flex}
+#painel .leaflet-container{background:#0b0d12;font-family:Inter,sans-serif}
+#painel .leaflet-control-attribution{background:rgba(0,0,0,.5);color:#777;font-size:9px}
+#painel .leaflet-control-attribution a{color:#999}
 #painel .pCentro{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;min-height:0}
 #painel .pRumo{font-size:64px;font-weight:700;line-height:.9;color:var(--pc)}
 #painel .pSub{font-size:16px;color:#8b93a3;letter-spacing:2px;text-transform:uppercase}
@@ -72,7 +91,9 @@ body.painel #musica{left:18px;bottom:14px;width:210px;z-index:5;border-color:var
     <div class="pAlexa" id="pAlexa"><div class="pEstado" id="pEstado">Alexa</div><div class="pLeg" id="pLeg">Diga “Alexa” ou toque aqui para falar</div><div class="pMic"><i id="pMic"></i></div></div>
     <div class="pSub" id="pExtra"></div>
   </div>
-  <div class="pGau"><canvas id="pcDir" width="520" height="440"></canvas></div>
+  <div class="pGau pDir"><canvas id="pcDir" width="520" height="440"></canvas><div id="pMapa"></div>
+    <div id="pNav"><div class="seta" id="pnSeta">↑</div><div><div class="dist" id="pnDist"></div><div class="txt" id="pnTxt"></div><div class="resto" id="pnResto"></div></div></div>
+    <div id="pVelMapa"><span id="pvmV">0</span><small>km/h</small></div><button id="pSairFull">VOLTAR</button></div>
 </div>
 <div class="pTiles">
   <div class="tile pMus"><span>música</span></div>
@@ -110,6 +131,7 @@ body.painel #musica{left:18px;bottom:14px;width:210px;z-index:5;border-color:var
       if (c.heading != null && !isNaN(c.heading) && D.kmh > 4) D.rumo = c.heading;
       if (c.altitude != null) D.alt = c.altitude;
       ultPos = pos; ultT = agora;
+      aoMover(pos);
     }, () => { D.gpsOk = false; }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
   }
   function desligarGps() { if (gpsId != null) navigator.geolocation.clearWatch(gpsId); gpsId = null; ultPos = null; }
@@ -249,7 +271,8 @@ body.painel #musica{left:18px;bottom:14px;width:210px;z-index:5;border-color:var
     mostrador(g1, D.kmhVis, cfgP.maxVel, { div: cfgP.maxVel / 20, rot: k => String(k * 20), txt: String(Math.round(D.kmhVis)), un: 'KM/H',
       rodape: cfgP.limite ? `LIMITE ${cfgP.limite}` : (D.gpsOk ? '' : 'PROCURANDO GPS') });
     if (D.rpm != null) { D.rpmVis += (D.rpm - D.rpmVis) * 0.4; mostrador(g2, D.rpmVis / 1000, 8, { div: 8, rot: k => String(k), txt: (D.rpmVis / 1000).toFixed(1).replace('.', ','), un: 'RPM ×1000', verm: 0.8 }); }
-    else forcaG(g2);
+    else if (cfgP.direita !== 'mapa') forcaG(g2);
+    if (cfgP.full) $('#pvmV').textContent = Math.round(D.kmhVis);
     if (quadro % 3 === 0) textos();
     const parado = v < 1 && Math.abs(D.kmhVis - v) < 0.5;
     setTimeout(() => requestAnimationFrame(desenhar), parado ? 250 : 80);
@@ -284,11 +307,146 @@ body.painel #musica{left:18px;bottom:14px;width:210px;z-index:5;border-color:var
   }
 
   // ---------------------------------------------------------------- abrir / fechar / comandos
+  // ---------------------------------------------------------------- mapa no canto + navegação com voz
+  let mapa = null, euMk = null, linha = null, destMk = null, rota = null, passo = 1, falados = new Set(), fora = 0, ultRecalc = 0, arrastou = 0, carregandoL = null;
+  const TILE = 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png';
+  function carregarLeaflet() {
+    if (window.L) return Promise.resolve();
+    return carregandoL ||= new Promise((ok, erro) => {
+      const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css'; document.head.append(l);
+      const sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js'; sc.onload = ok; sc.onerror = () => { carregandoL = null; erro(new Error('mapa indisponível sem internet na primeira vez')); }; document.head.append(sc);
+    });
+  }
+  async function iniciarMapa() {
+    await carregarLeaflet();
+    if (mapa) { mapa.invalidateSize(); return; }
+    const c = ultPos || LSget('as_ultpos', { lat: -16.3285, lon: -48.9534 });
+    mapa = L.map('pMapa', { zoomControl: false, attributionControl: true }).setView([c.lat, c.lon], 16);
+    L.tileLayer(TILE, { subdomains: 'abcd', maxZoom: 19, crossOrigin: true, attribution: '© OpenStreetMap © CARTO' }).addTo(mapa);
+    euMk = L.circleMarker([c.lat, c.lon], { radius: 9, color: '#fff', weight: 3, fillColor: tema().a, fillOpacity: 1 }).addTo(mapa);
+    mapa.on('dragstart', () => { arrastou = Date.now(); });
+    if (rota) desenharRota();
+  }
+  async function setDireita(m) {
+    cfgP.direita = m; salvar();
+    el.classList.toggle('mMapa', m === 'mapa');
+    if (m === 'mapa') { try { await iniciarMapa(); } catch (e) { cfgP.direita = 'g'; el.classList.remove('mMapa'); throw e; } }
+    else { cfgP.full = false; el.classList.remove('mFull'); }
+  }
+  async function ampliar(sim) {
+    if (sim && cfgP.direita !== 'mapa') await setDireita('mapa');
+    cfgP.full = !!sim; salvar(); el.classList.toggle('mFull', !!sim);
+    setTimeout(() => mapa?.invalidateSize(), 60);
+  }
+  $('#pSairFull').onclick = () => ampliar(false);
+
+  function aoMover(pos) {
+    LSset('as_ultpos', pos);
+    if (mapa) {
+      euMk.setLatLng([pos.lat, pos.lon]);
+      if (Date.now() - arrastou > 12000) mapa.panTo([pos.lat, pos.lon], { animate: true, duration: 0.5 });
+    }
+    if (rota) guiar(pos);
+  }
+  const SETAS = { left: '↰', right: '↱', 'slight left': '↖', 'slight right': '↗', 'sharp left': '↰', 'sharp right': '↱', straight: '↑', uturn: '⤺' };
+  function instrucao(st) {
+    const m = st.modifier || '', n = st.name ? ` na ${st.name}` : '';
+    const lado = { left: 'à esquerda', right: 'à direita', 'slight left': 'levemente à esquerda', 'slight right': 'levemente à direita', 'sharp left': 'à esquerda', 'sharp right': 'à direita', straight: 'em frente', uturn: '' }[m] || '';
+    switch (st.type) {
+      case 'depart': return `Siga${n}`;
+      case 'arrive': return 'Você chegou ao destino';
+      case 'roundabout': case 'rotary': return `Na rotatória, pegue a ${st.exit || 1}ª saída${n}`;
+      case 'exit roundabout': case 'exit rotary': return `Saia da rotatória${n}`;
+      case 'merge': return `Entre${n}`;
+      case 'on ramp': return `Pegue o acesso ${lado}${n}`;
+      case 'off ramp': return `Pegue a saída ${lado}${n}`;
+      case 'fork': return `Na bifurcação, mantenha-se ${lado}${n}`;
+      case 'end of road': return `No fim da via, vire ${lado}${n}`;
+      case 'continue': case 'new name': return !lado || m === 'straight' ? `Continue${n}` : `Mantenha-se ${lado}${n}`;
+      default: return m === 'uturn' ? 'Faça o retorno' : m === 'straight' ? `Siga em frente${n}` : `Vire ${lado}${n}`;
+    }
+  }
+  const fmtDist = m => m >= 1000 ? (m / 1000).toFixed(1).replace('.', ',') + ' km' : (m < 100 ? Math.round(m / 10) * 10 : Math.round(m / 50) * 50) + ' m';
+  const falar = t => window.falarLocal ? window.falarLocal(t) : null;
+  function desenharRota() {
+    if (!mapa || !rota) return;
+    linha?.remove(); destMk?.remove();
+    linha = L.polyline(rota.coords.map(c => [c[1], c[0]]), { color: tema().b, weight: 7, opacity: .9 }).addTo(mapa);
+    const f = rota.coords[rota.coords.length - 1];
+    destMk = L.circleMarker([f[1], f[0]], { radius: 10, color: '#fff', weight: 3, fillColor: tema().a, fillOpacity: 1 }).addTo(mapa);
+    mapa.fitBounds(linha.getBounds(), { padding: [40, 40] }); arrastou = Date.now() - 6000;
+  }
+  function iniciarRota(r, dest) {
+    const steps = r.legs.flatMap(l => l.steps).map(st => ({ type: st.maneuver.type, modifier: st.maneuver.modifier, exit: st.maneuver.exit, name: st.name, loc: { lon: st.maneuver.location[0], lat: st.maneuver.location[1] }, dist: st.distance, dur: st.duration }));
+    rota = { coords: r.geometry.coordinates, steps, dest, total: r.distance, dur: r.duration };
+    passo = 1; falados = new Set(); fora = 0;
+    desenharRota(); $('#pNav').classList.add('on');
+    falar(`Rota para ${dest.nome}: ${fmtDist(r.distance)}, cerca de ${Math.max(1, Math.round(r.duration / 60))} minutos. ${instrucao(steps[0])}.`);
+    prefetch(rota.coords);
+    if (ultPos) guiar(ultPos);
+  }
+  function guiar(pos) {
+    const st = rota.steps[passo]; if (!st) return;
+    const d = dist(pos, st.loc) * 1000;
+    if (d < 30 && st.type !== 'arrive') { passo++; return guiar(pos); }
+    // texto na tela
+    $('#pnSeta').textContent = st.type === 'arrive' ? '◎' : st.type.includes('roundabout') || st.type.includes('rotary') ? '⟳' : (SETAS[st.modifier] || '↑');
+    $('#pnDist').textContent = fmtDist(d); $('#pnTxt').textContent = instrucao(st);
+    const resto = rota.steps.slice(passo).reduce((a, x) => a + x.dist, 0) + d * 0;
+    const frac = rota.total ? resto / rota.total : 0;
+    $('#pnResto').textContent = `faltam ${fmtDist(resto)} · ~${Math.max(1, Math.round(rota.dur * frac / 60))} min`;
+    // voz: 500 m, 150 m e na hora
+    const id = n => passo + ':' + n;
+    if (st.type === 'arrive') { if (d < 40 && !falados.has(id('c'))) { falados.add(id('c')); falar('Você chegou ao destino.'); setTimeout(cancelarRota, 20000); } return; }
+    if (d < 650 && d > 350 && !falados.has(id(5))) { falados.add(id(5)); falar(`Em ${fmtDist(d)}, ${instrucao(st).toLowerCase()}.`); }
+    else if (d < 180 && d > 70 && !falados.has(id(1))) { falados.add(id(1)); falar(`Em ${fmtDist(d)}, ${instrucao(st).toLowerCase()}.`); }
+    else if (d <= 45 && !falados.has(id(0))) { falados.add(id(0)); falar(instrucao(st) + '.'); }
+    // saiu da rota? recalcula
+    let min = 1e9; for (let i = 0; i < rota.coords.length; i += 2) { const c = rota.coords[i]; const x = dist(pos, { lat: c[1], lon: c[0] }); if (x < min) min = x; }
+    fora = min * 1000 > 70 && (D.obdVel ?? D.kmh) > 5 ? fora + 1 : 0;
+    if (fora >= 4 && Date.now() - ultRecalc > 20000) { ultRecalc = Date.now(); fora = 0; falar('Recalculando.'); navegar(rota.dest, true).catch(() => {}); }
+  }
+  function cancelarRota() { rota = null; linha?.remove(); destMk?.remove(); linha = destMk = null; $('#pNav').classList.remove('on'); }
+  async function posAgora() {
+    if (ultPos) return ultPos;
+    return new Promise((ok, erro) => navigator.geolocation.getCurrentPosition(p => ok({ lat: p.coords.latitude, lon: p.coords.longitude }), () => { const u = LSget('as_ultpos', null); u ? ok(u) : erro(new Error('sem GPS')); }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 }));
+  }
+  // dest = { nome, lat, lon }. Guarda a rota para usar sem internet.
+  async function navegar(dest, silencioso) {
+    if (!aberto) abrir();
+    await setDireita('mapa');
+    const o = await posAgora(), chave = 'as_rota_' + String(dest.nome).toLowerCase();
+    let r;
+    try {
+      const j = await (await fetch(`https://router.project-osrm.org/route/v1/driving/${o.lon},${o.lat};${dest.lon},${dest.lat}?overview=full&geometries=geojson&steps=true`)).json();
+      if (j.code !== 'Ok' || !j.routes?.length) throw new Error(j.message || 'sem rota');
+      r = j.routes[0]; LSset(chave, { r, dest, t: Date.now() });
+    } catch (e) {
+      const c = LSget(chave, null); if (!c) throw new Error(`Sem internet e sem rota guardada para ${dest.nome}.`);
+      r = c.r; if (!silencioso) falar('Sem internet: usando a rota guardada.');
+    }
+    iniciarRota(r, dest);
+    return `Rota para ${dest.nome} no painel: ${fmtDist(r.distance)}, cerca de ${Math.max(1, Math.round(r.duration / 60))} minutos. A voz de navegação já está guiando.`;
+  }
+  // baixa os pedaços do mapa ao longo da rota para funcionar sem internet
+  function prefetch(coords) {
+    const tiles = new Set();
+    for (const z of [14, 15, 16]) for (let i = 0; i < coords.length; i += 3) {
+      const [lon, lat] = coords[i], n = 2 ** z, x = Math.floor((lon + 180) / 360 * n);
+      const y = Math.floor((1 - Math.log(Math.tan(lat * Math.PI / 180) + 1 / Math.cos(lat * Math.PI / 180)) / Math.PI) / 2 * n);
+      tiles.add(`${z}/${x}/${y}`);
+    }
+    const lista = [...tiles].slice(0, 600); let i = 0;
+    const prox = () => { const t = lista[i++]; if (!t) return; fetch(TILE.replace('{s}', 'abcd'[i % 4]).replace('{z}/{x}/{y}', t), { mode: 'cors' }).catch(() => {}).finally(() => setTimeout(prox, 60)); };
+    prox();
+  }
+
   function abrir() {
     if (aberto) return; aberto = true;
     document.body.classList.add('painel'); aplicarTema(); ligarGps();
     if (!OBD.ligado) obdReconectar();
     requestAnimationFrame(desenhar);
+    if (cfgP.direita === 'mapa') setDireita('mapa').then(() => cfgP.full && ampliar(true)).catch(() => {});
   }
   function fechar() { aberto = false; document.body.classList.remove('painel'); desligarGps(); el.classList.remove('alerta'); }
   function zerar() { Object.assign(viagem, { km: 0, seg: 0, max: 0, inicio: Date.now() }); LSset('as_viagem', viagem); }
@@ -314,6 +472,7 @@ body.painel #musica{left:18px;bottom:14px;width:210px;z-index:5;border-color:var
     else p.push('sem OBD conectado (rotação, combustível e temperatura do motor precisam de um adaptador OBD2 Bluetooth)');
     if (D.bat != null) p.push(`bateria do tablet ${D.bat}%`);
     if (cfgP.limite) p.push(`alerta de velocidade em ${cfgP.limite} km/h`);
+    if (rota) { const st = rota.steps[passo]; p.push(`navegando para ${rota.dest.nome}${st ? ', próxima: ' + instrucao(st) : ''}`); }
     p.push(`tema ${tema().nome}`);
     return p.join('; ') + '.';
   }
@@ -324,8 +483,13 @@ body.painel #musica{left:18px;bottom:14px;width:210px;z-index:5;border-color:var
     if (a.startsWith('tema')) { const t = a.split('_')[1] || ''; if (TEMAS[t]) setTema(t); else proxTema(); return `Tema ${tema().nome}.`; }
     if (a === 'zerar_viagem') { zerar(); return 'Viagem zerada.'; }
     if (a === 'limite') { cfgP.limite = Math.max(0, Math.round(+valor || 0)); salvar(); return cfgP.limite ? `Aviso acima de ${cfgP.limite} km/h.` : 'Alerta de velocidade desligado.'; }
+    if (a === 'mapa') { return setDireita('mapa').then(() => 'Mapa no canto do painel.'); }
+    if (a === 'forca_g') { setDireita('g'); return 'Força G no canto do painel.'; }
+    if (a === 'ampliar') { return ampliar(true).then(() => 'Mapa em tela cheia.'); }
+    if (a === 'tela_normal') { ampliar(false); return 'Painel normal.'; }
+    if (a === 'cancelar_rota') { cancelarRota(); return 'Rota cancelada.'; }
     if (a === 'conectar_obd') { if (OBD.ligado) return 'O OBD já está conectado.'; obdReconectar(); return 'Tentando reconectar o OBD salvo. Se for a primeira vez, o usuário precisa tocar no botão OBD do painel com o carro parado.'; }
     return status();
   }
-  window.Painel = { _teste(o) { Object.assign(D, o); }, abrir, fechar, comando, status, get aberto() { return aberto; } };
+  window.Painel = { _teste(o) { Object.assign(D, o); }, navegar, cancelarRota, get rota() { return rota; }, abrir, fechar, comando, status, get aberto() { return aberto; } };
 })();

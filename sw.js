@@ -1,16 +1,32 @@
 // Guarda os arquivos pesados no tablet para o app abrir rápido.
 const CACHE = 'assistente-v6';
+let contando = 0;
+// guarda no máximo ~6000 pedaços de mapa (os mais antigos saem)
+async function limpar(c) { if (++contando % 200) return; const ks = await c.keys(); for (let i = 0; i < ks.length - 6000; i++) await c.delete(ks[i]); }
 const PESADOS = /\/(ort|modelos)\/|genai\.mjs|ww\.js|icone-/;
 
 self.addEventListener('install', e => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(
-  caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k))))
+  caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE && k !== 'mapas-v1').map(k => caches.delete(k))))
     .then(() => self.clients.claim())
 ));
 
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
-  if (e.request.method !== 'GET' || url.origin !== location.origin) return;
+  if (e.request.method !== 'GET') return;
+  // mapa: pedaços do mapa e a biblioteca do mapa ficam guardados para funcionar sem internet
+  if (/basemaps\.cartocdn\.com|cdnjs\.cloudflare\.com\/ajax\/libs\/leaflet/.test(url.href)) {
+    e.respondWith(caches.open('mapas-v1').then(async c => {
+      const r = await c.match(e.request); if (r) return r;
+      try {
+        const n = await fetch(e.request);
+        if (n.ok) { c.put(e.request, n.clone()); limpar(c); }
+        return n;
+      } catch (er) { return r || Response.error(); }
+    }));
+    return;
+  }
+  if (url.origin !== location.origin) return;
   if (PESADOS.test(url.pathname)) {
     // arquivos grandes: do cache, baixa só na primeira vez
     e.respondWith(caches.open(CACHE).then(async c => {
