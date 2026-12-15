@@ -564,7 +564,7 @@ const DECL = {
   modo_carro: S('Liga ou desliga o modo carro (abre o painel de instrumentos digital e respostas bem curtas).', { ligar: { type: Type.BOOLEAN } }, ['ligar']),
   painel_carro: S('Controla o painel de instrumentos digital do carro e lê os dados dele em tempo real (velocidade, viagem, média, máxima, rumo, altitude, força G, bateria; com OBD2: rotação, temperatura do motor, combustível, tensão). Use "status" para qualquer pergunta sobre velocidade, viagem, consumo ou o carro.',
     { acao: { type: Type.STRING, enum: ['abrir', 'fechar', 'status', 'mapa', 'forca_g', 'ampliar', 'tela_normal', 'cancelar_rota', 'tema_sport', 'tema_eco', 'tema_noite', 'zerar_viagem', 'limite', 'conectar_obd'] }, valor: { type: Type.NUMBER, description: 'para limite: velocidade em km/h do alerta (0 desliga)' } }, ['acao']),
-  navegar: S('Navega até um destino ("me leva para..."). Padrão: rota no mapa do canto do painel do carro, com voz de navegação (funciona até sem internet se a rota já foi feita antes). Só use app "waze" ou "maps" se o usuário pedir esses apps pelo nome. Destino: "casa", "trabalho", local salvo, endereço ou lugar.', { destino: str('casa, trabalho, nome de local salvo, endereço ou lugar'), app: str('painel (padrão), waze ou maps') }, ['destino']),
+  navegar: S('Navega até um destino ("me leva para..."). Padrão: rota no mapa do canto do painel do carro, com voz de navegação (funciona até sem internet se a rota já foi feita antes). NUNCA use app "waze" ou "maps" a não ser que o usuário diga a palavra Waze ou Maps; se a rota no painel falhar, NÃO tente de novo com o Waze (a própria ferramenta já resolve). Destino: "casa", "trabalho", local salvo, endereço ou lugar.', { destino: str('casa, trabalho, nome de local salvo, endereço ou lugar'), app: str('painel (padrão), waze ou maps') }, ['destino']),
   tocar_radio: S('Toca uma rádio pela internet ("toca a rádio X", "rádio sertaneja", "uma rádio de notícias"). Os botões do rádio do carro/volante passam de estação.', { pedido: str('nome da rádio ou estilo; vazio = a última') }),
   minhas_musicas: S('Toca as músicas guardadas no tablet (funcionam sem internet). Use quando pedir "minhas músicas", "música do tablet", ou quando não tiver internet.', { pedido: str('música, artista ou pasta/estilo; vazio = todas aleatórias') }),
   fazer_ligacao: S('Faz uma ligação telefônica pelo celular do usuário (o tablet não tem chip) para um contato salvo ou número.', { contato: str('nome do contato salvo ou número com DDD') }, ['contato']),
@@ -645,10 +645,7 @@ const FUNCOES = {
                  : 'Modo carro desligado; pode voltar ao jeito normal.';
   },
   painel_carro: ({ acao, valor }) => {
-    if (acao === 'tela_normal' && window.__wazeAberto && cfg.wazeAuto) {   // estava no Waze: traz a Alexa de volta
-      window.__wazeAberto = false;
-      fetch(cfg.wazeAuto + (cfg.wazeAuto.includes('?') ? '&' : '?') + 'link=' + encodeURIComponent(location.origin + location.pathname), { mode: 'no-cors' }).catch(() => {});
-    }
+    if (acao === 'tela_normal' && (window.__wazeAberto || document.hidden)) voltarParaAlexa();   // estava no Waze: traz a Alexa de volta
     if (acao === 'abrir' && !cfg.carro) setCarro(true);
     if (acao === 'fechar' && cfg.carro) setCarro(false);
     return window.Painel ? window.Painel.comando(acao, valor) : 'Painel indisponível.';
@@ -1297,6 +1294,9 @@ function resolverDestino(d) {
   if (/^(o |meu |pro |para o )?(trabalho|servi[cç]o)$/.test(t)) return cfg.trabalho ? { nome: 'trabalho', end: cfg.trabalho } : { nome: 'trabalho', falta: 'trabalho' };
   return { nome: d, end: d };
 }
+const linkVolta = () => cfg.wazeAuto ? cfg.wazeAuto.replace(/\/[^/?]*(\?.*)?$/, '/alexa') : '';
+function voltarParaAlexa() { const u = linkVolta(); if (u) fetch(u, { mode: 'no-cors' }).catch(() => {}); window.__wazeAberto = false; }
+let voltaTimer = null;
 function numeroDe(contato) {
   const c = LS.get('as_contatos', {}); const k = String(contato).toLowerCase().trim();
   let n = c[k] || (Object.keys(c).filter(x => x.includes(k) || k.includes(x)).length === 1 ? c[Object.keys(c).find(x => x.includes(k) || k.includes(x))] : null);
@@ -1312,9 +1312,20 @@ async function geocodificar(txt) {
   const cache = LS.get('as_geo', {}), k = normTxt(txt);
   if (cache[k]) return cache[k];
   const p = LS.get('as_ultpos', null), vb = p ? `&viewbox=${p.lon - 1},${p.lat + 1},${p.lon + 1},${p.lat - 1}` : '';
-  const j = await (await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=br&accept-language=pt-BR${vb}&q=${encodeURIComponent(txt)}`)).json();
-  if (!j[0]) throw new Error('Não achei esse endereço no mapa.');
-  cache[k] = { lat: +j[0].lat, lon: +j[0].lon }; LS.set('as_geo', cache); return cache[k];
+  const limpo = String(txt).replace(/\b(qd|quadra|lt|lote|n[ºo°]?|numero|número|casa|apto?|bloco)\.?\s*\w+/gi, ' ').replace(/\bbairro\b/gi, ' ').replace(/\s*,\s*,/g, ',').replace(/\s+/g, ' ').trim();
+  const partes = limpo.split(',').map(x => x.trim()).filter(Boolean);
+  const tentativas = [...new Set([txt, limpo, partes.slice(0, 1).concat(partes.slice(-1)).join(', '), partes.slice(1).join(', ')].filter(x => x && x.length > 3))];
+  for (const q of tentativas) {
+    try {
+      const j = await (await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=br&accept-language=pt-BR${vb}&q=${encodeURIComponent(q)}`)).json();
+      if (j[0]) { cache[k] = { lat: +j[0].lat, lon: +j[0].lon }; LS.set('as_geo', cache); return cache[k]; }
+    } catch {}
+    try {
+      const j = await (await fetch(`https://photon.komoot.io/api/?limit=1&q=${encodeURIComponent(q)}${p ? `&lat=${p.lat}&lon=${p.lon}` : ''}`)).json();
+      const f = j.features?.[0]; if (f && f.properties?.countrycode === 'BR') { cache[k] = { lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0] }; LS.set('as_geo', cache); return cache[k]; }
+    } catch {}
+  }
+  throw new Error('Não achei esse endereço no mapa.');
 }
 async function navegarPainel(destino) {
   const r = resolverDestino(destino);
@@ -1322,7 +1333,14 @@ async function navegarPainel(destino) {
   if (!cfg.carro) setCarro(true);
   let c;
   if (r.ll) { const [lat, lon] = String(r.ll).split(',').map(Number); c = { lat, lon }; }
-  else c = await geocodificar(r.end + (/an[aá]polis|goi[aá]s|\bgo\b/i.test(r.end) || /perto/i.test(r.end) ? '' : ', ' + cfg.cidade));
+  else {
+    try { c = await geocodificar(r.end + (/an[aá]polis|goi[aá]s|\bgo\b/i.test(r.end) || /perto/i.test(r.end) ? '' : ', ' + cfg.cidade)); }
+    catch (e) {
+      // o mapa não achou (ex.: só quadra e lote): o Waze acha, guia por voz por trás e a Alexa volta para a frente
+      if (cfg.wazeAuto) return abrirRota(destino, 'waze') + ' (O mapa do painel não achou esse endereço; diga que a voz do Waze vai guiar e que, chegando lá, ele pode dizer "salva aqui como ' + r.nome + '" para o painel saber o ponto exato.)';
+      return 'Não achei esse endereço no mapa do painel. NÃO abra o Waze. Peça um ponto de referência perto (rua principal, praça, comércio) ou para dizer "salva aqui como ' + r.nome + '" quando estiver no local.';
+    }
+  }
   return window.Painel.navegar({ nome: r.nome, ...c });
 }
 function fazerLigacao(contato) {
@@ -1423,11 +1441,12 @@ function abrirRota(destino, app) {
   clearTimeout(rotaTimer); rotaTimer = setTimeout(() => $('#rota').classList.remove('on'), 90000);
   if (cfg.wazeAuto && !String(app || '').toLowerCase().startsWith('m')) {
     window.__wazeAberto = true;
+    clearTimeout(voltaTimer); voltaTimer = setTimeout(voltarParaAlexa, 12000);
     const link = r.ll ? `waze://?ll=${r.ll}&navigate=yes` : `waze://?q=${q}&navigate=yes`;
     const sep = cfg.wazeAuto.includes('?') ? '&' : '?';
     fetch(cfg.wazeAuto + sep + 'link=' + encodeURIComponent(link), { mode: 'no-cors' }).catch(() => {});
     clearTimeout(rotaTimer); rotaTimer = setTimeout(() => $('#rota').classList.remove('on'), 15000);
-    return `O Waze está abrindo sozinho com a rota para ${r.nome}. Confirme em uma frase curta (não peça para tocar na tela).`;
+    return `O Waze abriu com a rota para ${r.nome}; em alguns segundos a Alexa volta para a frente e o Waze continua guiando por voz por trás. Confirme em uma frase curta.`;
   }
   return `Rota para ${r.nome} pronta. Diga ao usuário, em uma frase, para tocar em "Abrir no ${String(app || '').toLowerCase().startsWith('m') ? 'Google Maps' : 'Waze'}" na tela (o Android exige um toque para abrir outro app).`;
 }
