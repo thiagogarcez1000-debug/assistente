@@ -212,6 +212,8 @@ input:focus,select:focus{outline:2px solid var(--ciano);border-color:transparent
     <div><label for="cCasa">Endereço de casa <small>(para "me leva pra casa")</small></label><input id="cCasa" placeholder="Rua, número, bairro, cidade"></div>
     <div><label for="cTrab">Endereço do trabalho</label><input id="cTrab" placeholder="Rua, número, bairro, cidade"></div>
   </div>
+  <label for="cWaze">Abrir o Waze sozinho <small>(link do webhook do MacroDroid; vazio = pede um toque na tela)</small></label>
+  <input id="cWaze" placeholder="https://trigger.macroclub.app/...">
   <label for="cSplash">Imagem de abertura ao ligar o carro <small>(ex.: o símbolo do seu carro; PNG ou JPG)</small></label>
   <input id="cSplash" type="file" accept="image/*"><img id="prevSplash" alt="">
   <label style="display:flex;gap:10px;align-items:center"><input id="cAuto" type="checkbox" style="width:auto"> Ao ligar o carro (começar a carregar), mostrar a abertura e entrar no Modo carro</label>
@@ -243,7 +245,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 
 // ------------------------------------------------------------ configuração
 const PADRAO = { geminiKey: '', youtubeKey: '', palavra: 'alexa', nomeAss: 'Alexa', nome: 'senhor', cidade: 'Anápolis',
-  voz: 'Charon', sens: 0.5, modelo: 'gemini-2.5-flash-native-audio-latest', volume: 7, casa: '', trabalho: '', carro: false, autoCarro: false, conhecimento: '', tuyaKey: '', tuyaSecret: '', tuyaRegiao: 'us', ganho: 1.5, canal: '', aparelho: 'tablet', verificarVoz: false, limiarVoz: 0.45 };
+  voz: 'Charon', sens: 0.5, modelo: 'gemini-2.5-flash-native-audio-latest', volume: 7, casa: '', trabalho: '', wazeAuto: '', carro: false, autoCarro: false, conhecimento: '', tuyaKey: '', tuyaSecret: '', tuyaRegiao: 'us', ganho: 1.5, canal: '', aparelho: 'tablet', verificarVoz: false, limiarVoz: 0.45 };
 let cfg = { ...PADRAO, ...LS.get('as_cfg', {}) };
 try {
   const m = location.hash.match(/cfg=([^&]+)/);
@@ -272,7 +274,7 @@ function abrirConfig() {
   $('#cGemini').value = cfg.geminiKey; $('#cPalavra').value = cfg.palavra; $('#cNomeAss').value = cfg.nomeAss;
   $('#cNome').value = cfg.nome; $('#cCidade').value = cfg.cidade; $('#cVoz').value = cfg.voz;
   $('#cSens').value = cfg.sens; $('#cGanho').value = cfg.ganho ?? 2.5; $('#cVerif').checked = !!cfg.verificarVoz; $('#cLimVoz').value = cfg.limiarVoz ?? 0.45; mostrarVozes(); $('#cYt').value = cfg.youtubeKey; $('#cModelo').value = cfg.modelo;
-  $('#cCasa').value = cfg.casa; $('#cTrab').value = cfg.trabalho;
+  $('#cCasa').value = cfg.casa; $('#cTrab').value = cfg.trabalho; $('#cWaze').value = cfg.wazeAuto || '';
   $('#cConh').value = cfg.conhecimento || ''; $('#cTuyaK').value = cfg.tuyaKey || ''; $('#cTuyaS').value = cfg.tuyaSecret || ''; $('#cTuyaR').value = cfg.tuyaRegiao || 'us'; $('#cAuto').checked = cfg.autoCarro;
   const sp = LS.get('as_splash', ''); $('#prevSplash').src = sp || ''; $('#prevSplash').style.display = sp ? 'block' : 'none';
   $('#config').classList.add('on');
@@ -287,7 +289,7 @@ $('#fCfg').onsubmit = e => {
     geminiKey: $('#cGemini').value.trim(), palavra: $('#cPalavra').value, nomeAss: $('#cNomeAss').value.trim() || 'Alexa',
     nome: $('#cNome').value.trim() || 'senhor', cidade: $('#cCidade').value.trim() || 'Anápolis', voz: $('#cVoz').value,
     sens: +$('#cSens').value, ganho: +$('#cGanho').value, verificarVoz: $('#cVerif').checked, limiarVoz: +$('#cLimVoz').value, youtubeKey: $('#cYt').value.trim(), modelo: $('#cModelo').value.trim() || PADRAO.modelo,
-    casa: $('#cCasa').value.trim(), trabalho: $('#cTrab').value.trim(),
+    casa: $('#cCasa').value.trim(), trabalho: $('#cTrab').value.trim(), wazeAuto: $('#cWaze').value.trim(),
     conhecimento: $('#cConh').value.trim(), tuyaKey: $('#cTuyaK').value.trim(), tuyaSecret: $('#cTuyaS').value.trim(), tuyaRegiao: $('#cTuyaR').value, autoCarro: $('#cAuto').checked,
   });
   salvarCfg();
@@ -1259,6 +1261,13 @@ function abrirRota(destino, app) {
   $('#rotaTxt').textContent = `Rota para ${r.nome}${r.end && r.end !== r.nome ? ' — ' + r.end : ''}`;
   $('#rota').classList.add('on');
   clearTimeout(rotaTimer); rotaTimer = setTimeout(() => $('#rota').classList.remove('on'), 90000);
+  if (cfg.wazeAuto && !String(app || '').toLowerCase().startsWith('m')) {
+    const link = r.ll ? `waze://?ll=${r.ll}&navigate=yes` : `waze://?q=${q}&navigate=yes`;
+    const sep = cfg.wazeAuto.includes('?') ? '&' : '?';
+    fetch(cfg.wazeAuto + sep + 'link=' + encodeURIComponent(link), { mode: 'no-cors' }).catch(() => {});
+    clearTimeout(rotaTimer); rotaTimer = setTimeout(() => $('#rota').classList.remove('on'), 15000);
+    return `O Waze está abrindo sozinho com a rota para ${r.nome}. Confirme em uma frase curta (não peça para tocar na tela).`;
+  }
   return `Rota para ${r.nome} pronta. Diga ao usuário, em uma frase, para tocar em "Abrir no ${String(app || '').toLowerCase().startsWith('m') ? 'Google Maps' : 'Waze'}" na tela (o Android exige um toque para abrir outro app).`;
 }
 $('#rotaFechar').onclick = () => $('#rota').classList.remove('on');
