@@ -230,6 +230,7 @@ input:focus,select:focus{outline:2px solid var(--ciano);border-color:transparent
   <div class="acoes"><button type="button" class="btn" id="bCancelar">Cancelar</button><button class="btn prim">Salvar</button></div>
 </form></div>
 
+<script src="painel.js"></script>
 <script type="module">
 import { GoogleGenAI, Modality, Type, StartSensitivity, EndSensitivity } from './genai.mjs';
 {
@@ -535,7 +536,9 @@ const DECL = {
   controlar_musica: S('Controla a música: pausar, continuar, proxima, anterior ou parar.', { acao: str('pausar|continuar|proxima|anterior|parar') }, ['acao']),
   ajustar_volume: S('Volume geral de 0 a 10, ou aumentar/diminuir.', { nivel: num('0 a 10'), acao: str('definir|aumentar|diminuir') }),
   modo_noturno: S('Liga ou desliga o modo noturno (tela escura).', { ligar: { type: Type.BOOLEAN } }, ['ligar']),
-  modo_carro: S('Liga ou desliga o modo carro (tela de direção, respostas bem curtas).', { ligar: { type: Type.BOOLEAN } }, ['ligar']),
+  modo_carro: S('Liga ou desliga o modo carro (abre o painel de instrumentos digital e respostas bem curtas).', { ligar: { type: Type.BOOLEAN } }, ['ligar']),
+  painel_carro: S('Controla o painel de instrumentos digital do carro e lê os dados dele em tempo real (velocidade, viagem, média, máxima, rumo, altitude, força G, bateria; com OBD2: rotação, temperatura do motor, combustível, tensão). Use "status" para qualquer pergunta sobre velocidade, viagem, consumo ou o carro.',
+    { acao: { type: Type.STRING, enum: ['abrir', 'fechar', 'status', 'tema_sport', 'tema_eco', 'tema_noite', 'zerar_viagem', 'limite', 'conectar_obd'] }, valor: { type: Type.NUMBER, description: 'para limite: velocidade em km/h do alerta (0 desliga)' } }, ['acao']),
   navegar: S('Abre a rota no Waze ou Google Maps e mostra o mapa do destino. Destino pode ser "casa", "trabalho", um local salvo, um endereço ou um lugar ("posto mais perto").', { destino: str('casa, trabalho, nome de local salvo, endereço ou lugar'), app: str('waze (padrão) ou maps') }, ['destino']),
   salvar_local: S('Grava um local com nome para usar depois ("salva aqui como...", "salva o endereço X como..."). Sem endereço, grava a posição atual do GPS.', { nome: str('Nome do local, ex.: casa da minha mãe, posto do Zé.'), endereco: str('Endereço; vazio = posição atual do GPS.') }, ['nome']),
   listar_locais: S('Lista os locais salvos.'),
@@ -606,6 +609,11 @@ const FUNCOES = {
     setCarro(!!ligar);
     return ligar ? 'Modo carro ligado. A partir de agora o usuário está DIRIGINDO: respostas de no máximo uma frase curta, nunca peça para ele ler ou tocar na tela, e priorize segurança.'
                  : 'Modo carro desligado; pode voltar ao jeito normal.';
+  },
+  painel_carro: ({ acao, valor }) => {
+    if (acao === 'abrir' && !cfg.carro) setCarro(true);
+    if (acao === 'fechar' && cfg.carro) setCarro(false);
+    return window.Painel ? window.Painel.comando(acao, valor) : 'Painel indisponível.';
   },
   navegar: ({ destino, app }) => abrirRota(destino, app),
   salvar_local: async ({ nome, endereco }) => {
@@ -694,7 +702,7 @@ Use as ferramentas sempre que fizer sentido: timers, alarmes, lembretes (calcule
 Para notícias, placares, preços e fatos atuais, use a pesquisa do Google se estiver disponível; se não estiver, diga com honestidade que não consegue ver notícias agora.
 Você também conversa, explica, faz contas, conversões, traduções, receitas, piadas e curiosidades, como uma Alexa muito mais esperta.
 Rotina "bom dia": diga a hora, o tempo de hoje, o que há marcado na agenda e, se puder pesquisar, uma manchete. Rotina "boa noite": deseje boa noite, ligue o modo noturno e diga o primeiro alarme de amanhã, se houver.
-${cfg.carro ? 'MODO CARRO LIGADO: o usuário está dirigindo. Responda com no máximo uma frase curta, nunca peça para ele ler ou tocar na tela, avise sobre segurança se ele pedir algo perigoso ao volante. Para rotas use navegar (casa e trabalho já estão salvos).\n' : ''}Para rotas e "me leva para..." use navegar.
+${cfg.carro ? 'MODO CARRO LIGADO: o usuário está dirigindo. Responda com no máximo uma frase curta, nunca peça para ele ler ou tocar na tela, avise sobre segurança se ele pedir algo perigoso ao volante. Para rotas use navegar (casa e trabalho já estão salvos). O painel de instrumentos está na tela: para velocidade, viagem, média, rotação, combustível etc. use painel_carro com acao status; para mudar tema, zerar viagem ou alerta de velocidade use painel_carro.\n' : ''}Para rotas e "me leva para..." use navegar.
 ESPECIALIDADE: você também é especialista sênior em TI, redes e infraestrutura (Windows, AD, DNS, DHCP, TCP/IP, VLANs, MikroTik, UniFi/Omada, fibra GPON com OLT/ONUs, servidores, Python e sistemas web). Dê diagnósticos práticos. Aqui no tablet você tem ip_publico, consultar_dns, site_no_ar e testar_internet; ping e comandos do Windows só existem na versão do PC (diga isso se pedirem).
 CASA INTELIGENTE: listar_dispositivos_casa e controlar_dispositivo_casa (lâmpadas e tomadas do Smart Life/Tuya).
 Use olhar_camera quando o usuário pedir para você ver, ler ou identificar algo ("o que é isso?", "lê isso aqui").
@@ -720,10 +728,9 @@ function configSessao() {
     inputAudioTranscription: {}, outputAudioTranscription: {},
     tools: [{ functionDeclarations: Object.entries(DECL).map(([name, d]) => ({ name, ...d })) }],
   };
+  // o próprio app decide quando você começou e terminou de falar (activityStart/activityEnd)
+  c.realtimeInputConfig = { automaticActivityDetection: { disabled: true } };
   if (nivel <= 2) {
-    c.realtimeInputConfig = { automaticActivityDetection: {
-      startOfSpeechSensitivity: StartSensitivity.START_SENSITIVITY_HIGH,
-      endOfSpeechSensitivity: EndSensitivity.END_SENSITIVITY_HIGH, prefixPaddingMs: 120, silenceDurationMs: 450 } };
     c.contextWindowCompression = { slidingWindow: {} };
     c.sessionResumption = resumeHandle ? { handle: resumeHandle } : {};
   }
@@ -820,8 +827,8 @@ function aoMensagem(m, s) {
   if (m.setupComplete) {
     pronto = true; conectando = false;
     setConexao('conectado' + (nivel ? '' : ' · com pesquisa Google'), 'ok');
-    for (const f of filaEnvio) enviarAudio(f);
-    filaEnvio = [];
+    const fila = filaEnvio; filaEnvio = [];
+    for (const f of fila) { if (f instanceof Int16Array) enviarAudio(f); else try { s.sendRealtimeInput(f); } catch {} }
   }
   if (m.sessionResumptionUpdate?.resumable && m.sessionResumptionUpdate.newHandle) {
     resumeHandle = m.sessionResumptionUpdate.newHandle; LS.set('as_handle', resumeHandle);
@@ -837,7 +844,7 @@ function aoMensagem(m, s) {
       if (p.inlineData?.data && /audio/.test(p.inlineData.mimeType || 'audio')) { if (!__aud1) { __aud1 = true; marca('1o_audio'); } tocarPcm(p.inlineData.data); ultimaAtividade = Date.now(); }
     }
     if (sc.turnComplete) { marca('fim_turno'); if (remotoAtual) { const r = remotoAtual; remotoAtual = null; publicar({ tipo: 'resp', id: r.id, texto: r.txt.trim() || 'feito' }); } }
-    if (sc.turnComplete) { descartarAudio = false; ultimaAtividade = Date.now(); novaLegenda = true; __respondeu = true; }
+    if (sc.turnComplete) { descartarAudio = false; ultimaAtividade = Date.now(); novaLegenda = true; __respondeu = true; if (estado === 'ativo' && !turnoAberto) estadoTexto('Pode continuar…'); }
   }
   if (m.toolCall?.functionCalls?.length) executarFerramentas(m.toolCall.functionCalls, s);
 }
@@ -870,12 +877,17 @@ let estado = 'parado';           // parado | espera | ativo
 let ultimaAtividade = 0, ultimaPalavra = 0, fimPedido = false, __respondeu = false;
 let detector = null, nivelEntrada = 0, portaoAte = 0;
 const ruidoHist = [];
-const preBuffer = [];             // últimos ~480 ms de áudio
+const preBuffer = [], preNivel = []; // últimos ~2 s de áudio (pega a pergunta inteira mesmo falando 'Alexa, que horas são' de uma vez)
+let turnoAberto = false, turnoT0 = 0, vozUlt = 0, vozTeve = false, preTeveVoz = false, seguidos = 0;
 
 function b64(i16) {
   const u8 = new Uint8Array(i16.buffer, i16.byteOffset, i16.byteLength);
   let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
   return btoa(s);
+}
+function enviarCtl(obj) {
+  if (!pronto || !session) { filaEnvio.push(obj); return; }
+  try { session.sendRealtimeInput(obj); } catch {}
 }
 function enviarAudio(f) {
   if (!pronto || !session) { filaEnvio.push(f); if (filaEnvio.length > 120) filaEnvio.shift(); return; }
@@ -886,23 +898,26 @@ function aoQuadro(f) {
   let soma = 0; for (let i = 0; i < f.length; i += 4) soma += f[i] * f[i];
   nivelEntrada = Math.min(1, Math.sqrt(soma / (f.length / 4)) / 6000);
   const D = window.__dbg || (window.__dbg = { n: 0, pico: 0, scoreMax: 0, scores: 0, palavras: 0 }); D.n++; D.nivel = +nivelEntrada.toFixed(3); D.pico = Math.max(D.pico, D.nivel);
-  preBuffer.push(f); if (preBuffer.length > 6) preBuffer.shift();
+  preBuffer.push(f); preNivel.push(nivelEntrada); if (preBuffer.length > 25) { preBuffer.shift(); preNivel.shift(); }
   if (cfg.verificarVoz || cadastroVoz) { bufVoz.push(f); bufVozN += f.length; while (bufVozN - bufVoz[0].length > 16000 * 1.6) bufVozN -= bufVoz.shift().length; }
   // piso de ruído do ambiente (medido enquanto espera a palavra)
   if (estado !== 'ativo') { ruidoHist.push(nivelEntrada); if (ruidoHist.length > 60) ruidoHist.shift(); }
   if (estado === 'ativo' && !falando()) {
-    const piso = ruidoHist.length > 10 ? [...ruidoHist].sort((a, b) => a - b)[Math.floor(ruidoHist.length * 0.3)] : 0;
-    const corte = Math.max(0.012, piso * 2.2);
-    const agora = performance.now();
-    if (nivelEntrada >= corte) portaoAte = agora + 450;         // mantém aberto um pouco depois de cada som de voz
-    enviarAudio(f);
+    const piso = ruidoHist.length > 10 ? [...ruidoHist].sort((a, b) => a - b)[Math.floor(ruidoHist.length * 0.3)] : 0.002;
+    const corte = Math.max(0.03, piso * 3);
     const ag = performance.now();
-    if (nivelEntrada > 0.035) { __falou = ag; __fimMarcado = false; }
-    else if (__falou && !__fimMarcado && ag - __falou > 500) {
-      __fimMarcado = true; marca('fim_fala');
-      // se o Google não percebeu que você falou, força ele a processar o que ouviu
-      const tFala = __falou;
-      setTimeout(() => { if (estado === 'ativo' && !__in1 && __falou === tFala && !falando() && pronto) { try { session.sendRealtimeInput({ audioStreamEnd: true }); marca('forcou_fim'); } catch {} } }, 1200);
+    if (turnoAberto) {
+      enviarAudio(f);
+      const dur = ag - turnoT0;
+      if (dur > 350 && nivelEntrada >= corte) { vozUlt = ag; if (!vozTeve) marca('voz'); vozTeve = true; }
+      if (vozTeve && ag - vozUlt > 800 && dur > 1500) fecharTurno('fim');        // você parou de falar
+      else if (!vozTeve && preTeveVoz && dur > 2200) fecharTurno('buffer');      // falou tudo junto com o "Alexa"
+      else if (!vozTeve && dur > 6500) { fecharTurno('vazio'); desativar(); }    // chamou e não falou nada
+      else if (dur > 15000) fecharTurno('max');
+    } else if (__respondeu && Date.now() - fimFalaEla > 500) {
+      // depois da resposta: se você voltar a falar, continua a conversa sem precisar dizer "Alexa"
+      seguidos = nivelEntrada >= corte * 1.4 ? seguidos + 1 : 0;
+      if (seguidos >= 2) { seguidos = 0; abrirTurno(preBuffer.slice(-5), false); }
     }
   }
   if (detector) detector.push(f);
@@ -971,19 +986,38 @@ async function aoPalavra() {
   ativar(true);
 }
 
+function abrirTurno(pre, temVoz) {
+  if (turnoAberto) return;
+  turnoAberto = true; turnoT0 = performance.now(); vozTeve = false; vozUlt = 0; preTeveVoz = !!temVoz;
+  ultimaAtividade = Date.now(); __respondeu = false;
+  enviarCtl({ activityStart: {} });
+  for (const f of pre) enviarAudio(f);
+  marca('abriu');
+  estadoTexto('Ouvindo…');
+}
+function fecharTurno(motivo) {
+  if (!turnoAberto) return;
+  turnoAberto = false; ultimaAtividade = Date.now();
+  enviarCtl({ activityEnd: {} });
+  marca('fechou_' + motivo);
+  if (motivo !== 'vazio') estadoTexto('Pensando…');
+}
 function ativar(comPreBuffer) {
   const jaAtivo = estado === 'ativo';
-  estado = 'ativo'; ultimaAtividade = Date.now(); fimPedido = false; novaLegenda = true; __respondeu = false; portaoAte = performance.now() + 2500;
+  estado = 'ativo'; ultimaAtividade = Date.now(); fimPedido = false; novaLegenda = true;
   bip([660, 990], .09, .18);
   abaixarMusica(true);
-  estadoTexto('Ouvindo…');
   if (!pronto) conectar();
-  if (comPreBuffer && !jaAtivo) for (const f of preBuffer) enviarAudio(f);
+  if (jaAtivo && turnoAberto) return;
+  // com a palavra: manda os últimos 2 s (a pergunta pode ter vindo junto com o "Alexa")
+  const pre = comPreBuffer ? preBuffer.slice(-25) : [];
+  const temVoz = comPreBuffer && preNivel.slice(-8).some(n => n > 0.05);   // ainda falava logo depois do "Alexa"
+  abrirTurno(pre, temVoz);
 }
 function desativar() {
   if (estado !== 'ativo') return;
   estado = 'espera';
-  try { if (pronto) session.sendRealtimeInput({ audioStreamEnd: true }); } catch {}
+  fecharTurno('desativou');
   abaixarMusica(false);
   estadoTexto(`Diga "${nomePalavra()}"`);
   setTimeout(() => { if (estado === 'espera') $('#legenda').innerHTML = ''; }, 8000);
@@ -994,7 +1028,8 @@ const nomePalavra = () => cfg.palavra === 'alexa' ? 'Alexa' : 'Hey Jarvis';
 setInterval(() => {
   if (estado !== 'ativo' || falando()) return;
   let musica = false; try { musica = ytPlayer?.getPlayerState?.() === 1; } catch {}
-  const espera = __respondeu ? (musica ? 1200 : 4000) : 8000;   // antes da 1ª resposta dá tempo de você falar
+  if (turnoAberto) return;   // o detector de fala cuida do tempo
+  const espera = __respondeu ? (musica ? 1500 : 5000) : 12000;   // esperando a resposta: dá tempo
   if (Date.now() - ultimaAtividade > espera) desativar();
 }, 250);
 
@@ -1178,6 +1213,7 @@ function setCarro(lig) {
   cfg.carro = lig; salvarCfg();
   document.body.classList.toggle('carro', lig);
   if (lig) document.body.classList.remove('noite');
+  if (window.Painel) lig ? window.Painel.abrir() : window.Painel.fechar();
   renderCarro();
 }
 function renderCarro() {
@@ -1233,7 +1269,10 @@ for (const b of document.querySelectorAll('[data-dest]')) b.onclick = () => {
 };
 $('#bFalar').onclick = () => $('#orbe').click();
 $('#bCarro').onclick = () => { setCarro(!cfg.carro); if (iniciado) aviso(cfg.carro ? 'O usuário ligou o modo carro: ele vai dirigir. Confirme em poucas palavras e, daqui em diante, responda com uma frase curta.' : 'O usuário desligou o modo carro.'); };
-if (cfg.carro) document.body.classList.add('carro');
+if (cfg.carro) { document.body.classList.add('carro'); window.Painel?.abrir(); }
+window.__falar = () => $('#orbe').click();
+window.__sairCarro = () => { setCarro(false); if (iniciado) aviso('O usuário desligou o modo carro.'); };
+window.bipPainel = () => bip([1320, 880, 1320], .12, .35);
 
 // ------------------------------------------------------------ abertura ao ligar o carro
 $('#cSplash').onchange = async e => {
