@@ -788,13 +788,14 @@ function aoQuadro(f) {
   nivelEntrada = Math.min(1, Math.sqrt(soma / (f.length / 4)) / 6000);
   preBuffer.push(f); if (preBuffer.length > 6) preBuffer.shift();
   if (estado === 'ativo' && !falando()) enviarAudio(f);
-  if (detector) detector.push(f).then(score => {
-    if (score < limiar()) return;
-    if (falando() && score < 0.85) return;      // evita acordar com a própria voz
-    if (Date.now() - ultimaPalavra < 1500) return;
-    ultimaPalavra = Date.now();
-    aoPalavra();
-  }).catch(() => {});
+  if (detector) detector.push(f);
+}
+function aoScore(score) {
+  if (score < limiar()) return;
+  if (falando() && score < 0.85) return;      // evita acordar com a própria voz
+  if (Date.now() - ultimaPalavra < 1500) return;
+  ultimaPalavra = Date.now();
+  aoPalavra();
 }
 const limiar = () => 1 - cfg.sens;           // sens 0.5 -> limiar 0.5
 
@@ -873,10 +874,19 @@ async function iniciarMicrofone() {
 async function carregarPalavra() {
   detector = null;
   estadoTexto('Carregando o detector de voz…');
-  ort.env.wasm.wasmPaths = new URL('ort/', location.href).href;
-  ort.env.wasm.numThreads = 1;
   const arq = cfg.palavra === 'alexa' ? 'alexa_v0.1.onnx' : 'hey_jarvis_v0.1.onnx';
-  detector = await WakeWord.create(ort, 'modelos/' + arq, 'modelos/');
+  window._wwWorker?.terminate();
+  const w = new Worker('wwworker.js'); window._wwWorker = w;
+  await new Promise((ok, falha) => {
+    w.onmessage = e => {
+      const m = e.data;
+      if (m.tipo === 'score') aoScore(m.s);
+      else if (m.tipo === 'pronto') ok();
+      else if (m.tipo === 'erro') falha(new Error(m.msg));
+    };
+    w.postMessage({ tipo: 'init', arq });
+  });
+  detector = { push(f) { const c = f.slice(); w.postMessage({ tipo: 'audio', buf: c.buffer }, [c.buffer]); } };
   estado = 'espera'; estadoTexto(`Diga "${nomePalavra()}"`);
 }
 
@@ -1106,7 +1116,7 @@ const cv = $('#orbe'), g2 = cv.getContext('2d');
 let fase = 0, nivelSuave = 0;
 const dadosSaida = new Uint8Array(256);
 function desenhar() {
-  const r = cv.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
+  const r = cv.getBoundingClientRect(), dpr = 1;
   const W = Math.round(r.width * dpr); if (cv.width !== W) { cv.width = W; cv.height = W; }
   const c = W / 2; g2.clearRect(0, 0, W, W);
   let nv = 0;
@@ -1130,7 +1140,7 @@ function desenhar() {
   }
   g2.beginPath(); g2.arc(c, c, R * (0.28 + nivelSuave * 0.12), 0, Math.PI * 2);
   g2.fillStyle = `rgba(${cor === '63,210,255' ? '205,245,255' : cor},${0.55 + 0.45 * brilho})`; g2.fill();
-  requestAnimationFrame(desenhar);
+  setTimeout(() => requestAnimationFrame(desenhar), document.hidden ? 1000 : 50);   // ~20 quadros/s: leve para o tablet
 }
 requestAnimationFrame(desenhar);
 }

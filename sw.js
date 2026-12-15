@@ -1,5 +1,5 @@
 // Guarda os arquivos pesados no tablet para o app abrir rápido.
-const CACHE = 'assistente-v3';
+const CACHE = 'assistente-v4';
 const PESADOS = /\/(ort|modelos)\/|genai\.mjs|ww\.js|icone-/;
 
 self.addEventListener('install', e => self.skipWaiting());
