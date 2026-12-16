@@ -1631,11 +1631,12 @@ async function tocarSpotify(pedido) {
   const n = normTxt(p).replace(/\b(spotify|no|na|do|da|de|uma?s?|toca|tocar|musicas?|playlists?|minhas?|meu|ai|pra|mim|som)\b/g, ' ').replace(/\s+/g, ' ').trim();
   const v = !n ? VIAGEM[Math.floor(Math.random() * VIAGEM.length)] : n.split(' ').length <= 3 ? acharViagem(n) : null;
   if (v) { abrirSpotify('spotify:playlist:' + v.id); return `Tocando a playlist ${v.n} no Spotify.`; }
-  try {
-    const j = await (await fetch('https://itunes.apple.com/search?country=br&media=music&entity=song&limit=1&term=' + encodeURIComponent(p.replace(/\b(no|do) spotify\b/i, '')), { signal: AbortSignal.timeout(6000) })).json(), m = j.results?.[0];
-    if (m) { const r = await pedirAoPc('sala', 'spotify_id', m.trackViewUrl, 12000), id = /ID:([A-Za-z0-9]{22})/.exec(r)?.[1]; if (id) { abrirSpotify('spotify:track:' + id); return `Tocando ${m.trackName}, de ${m.artistName}, no Spotify.`; } }
-  } catch {}
-  return `Não achei "${p}" para tocar direto. Ofereça uma das playlists dele: ${VIAGEM.map(x => x.n).join(', ')}.`;
+  // música específica: não há mais serviço aberto que dê o código dela; abre a busca do Spotify para ele tocar com um toque
+  const q = p.replace(/\b(no|do|pelo) spotify\b/i, '').trim();
+  if (cfg.carro) return `Dirigindo, só consigo tocar sozinha as playlists dele: ${VIAGEM.map(x => x.n).join(', ')}. Ofereça a mais parecida com "${q}" em uma frase.`;
+  fetch(linkMacro('waze') + '?link=' + encodeURIComponent('https://open.spotify.com/search/' + encodeURIComponent(q)), { mode: 'no-cors' }).catch(() => {});
+  spotifyEm = Date.now(); LS.set('as_spot', spotifyEm);
+  return `Abri a busca de "${q}" no Spotify. Diga em uma frase que é só tocar na música que apareceu.`;
 }
 function controlarSpotify(acao) {
   const u = linkMacro('midia'); if (!u) return 'Não consigo controlar o Spotify por aqui.';
