@@ -38,6 +38,10 @@ body.painel #musica{left:18px;bottom:14px;width:210px;z-index:5;border-color:var
 #pMapa{position:absolute;inset:0;display:none;background:#0b0d12;border:1px solid var(--pl);border-radius:18px}
 #painel.mMapa #pMapa{display:block}
 #painel.mMapa #pcDir{visibility:hidden}
+#pMapa .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(1.05) contrast(.92) saturate(.75)}
+#pRua{position:absolute;left:8px;bottom:8px;max-width:calc(100% - 140px);z-index:500;display:none;background:rgba(8,9,12,.92);border:1px solid var(--pl);border-radius:12px;padding:8px 14px;font:600 19px/1.2 Inter,sans-serif;color:#fff}
+#painel.mMapa #pRua:not(:empty){display:block}
+#painel .pEu{background:none;border:0}
 #pNav{position:absolute;left:8px;right:8px;top:8px;z-index:500;display:none;gap:12px;align-items:center;background:rgba(8,9,12,.92);border:1px solid var(--pl);border-radius:14px;padding:8px 12px}
 #painel.mMapa #pNav.on{display:flex}
 #pNav .seta{font-size:40px;line-height:1;color:var(--pa);min-width:44px;text-align:center}
@@ -104,7 +108,7 @@ body.painel #musica{left:14px;bottom:44px}}
     <div class="pAlexa" id="pAlexa"><div class="pEstado" id="pEstado">Alexa</div><div class="pLeg" id="pLeg">Diga “Alexa” ou toque aqui para falar</div><div class="pMic"><i id="pMic"></i></div></div>
     <div class="pSub" id="pExtra"></div>
   </div>
-  <div class="pGau pDir"><canvas id="pcDir" width="520" height="440"></canvas><div id="pMapa"></div>
+  <div class="pGau pDir"><canvas id="pcDir" width="520" height="440"></canvas><div id="pMapa"></div><div id="pRua"></div>
     <div id="pNav"><div class="seta" id="pnSeta">↑</div><div><div class="dist" id="pnDist"></div><div class="txt" id="pnTxt"></div><div class="resto" id="pnResto"></div></div></div>
     <div id="pVelMapa"><span id="pvmV">0</span><small>km/h</small></div><button id="pSairFull">VOLTAR</button></div>
 </div>
@@ -325,10 +329,10 @@ body.painel #musica{left:14px;bottom:44px}}
 
   // ---------------------------------------------------------------- abrir / fechar / comandos
   // ---------------------------------------------------------------- mapa no canto + navegação com voz
-  let mapa = null, euMk = null, linha = null, destMk = null, rota = null, passo = 1, falados = new Set(), fora = 0, ultRecalc = 0, arrastou = 0, carregandoL = null;
+  let mapa = null, precisao = null, euMk = null, linha = null, destMk = null, rota = null, passo = 1, falados = new Set(), fora = 0, ultRecalc = 0, arrastou = 0, carregandoL = null;
   // mapa escuro sem chave (o CARTO passou a exigir chave)
-  const TILE = 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}';
-  const ROTULOS = 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}';
+  // mapa de ruas com os nomes; o escuro vem de um filtro de cor (#pMapa .leaflet-tile-pane)
+  const TILE = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}';
   function carregarLeaflet() {
     if (window.L) return Promise.resolve();
     return carregandoL ||= new Promise((ok, erro) => {
@@ -340,10 +344,10 @@ body.painel #musica{left:14px;bottom:44px}}
     await carregarLeaflet();
     if (mapa) { mapa.invalidateSize(); return; }
     const c = ultPos || LSget('as_ultpos', { lat: -16.3285, lon: -48.9534 });
-    mapa = L.map('pMapa', { zoomControl: false, attributionControl: true, maxZoom: 16 }).setView([c.lat, c.lon], 16);
-    L.tileLayer(TILE, { maxZoom: 16, maxNativeZoom: 16, crossOrigin: true, attribution: 'Esri, HERE, Garmin, © OpenStreetMap' }).addTo(mapa);
-    L.tileLayer(ROTULOS, { maxZoom: 16, maxNativeZoom: 16, crossOrigin: true }).addTo(mapa);
-    euMk = L.circleMarker([c.lat, c.lon], { radius: 9, color: '#fff', weight: 3, fillColor: tema().a, fillOpacity: 1 }).addTo(mapa);
+    mapa = L.map('pMapa', { zoomControl: false, attributionControl: true, maxZoom: 18 }).setView([c.lat, c.lon], 17);
+    L.tileLayer(TILE, { maxZoom: 18, maxNativeZoom: 18, crossOrigin: true, attribution: 'Esri, HERE, Garmin, © OpenStreetMap' }).addTo(mapa);
+    precisao = L.circle([c.lat, c.lon], { radius: D.acc || 20, color: '#4aa3ff', weight: 1, fillColor: '#4aa3ff', fillOpacity: .15 }).addTo(mapa);
+    euMk = L.marker([c.lat, c.lon], { icon: L.divIcon({ className: 'pEu', iconSize: [44, 44], html: '<svg viewBox="0 0 44 44" width="44" height="44"><circle cx="22" cy="22" r="11" fill="var(--pa)" stroke="#fff" stroke-width="3.5"/><path d="M22 1 L29 13 L15 13 Z" fill="#fff"/></svg>' }), interactive: false, zIndexOffset: 900 }).addTo(mapa);
     mapa.on('dragstart', () => { arrastou = Date.now(); });
     if (rota) desenharRota();
   }
@@ -363,10 +367,19 @@ body.painel #musica{left:14px;bottom:44px}}
   function aoMover(pos) {
     LSset('as_ultpos', pos);
     if (mapa) {
-      euMk.setLatLng([pos.lat, pos.lon]);
+      euMk.setLatLng([pos.lat, pos.lon]); precisao.setLatLng([pos.lat, pos.lon]).setRadius(Math.min(D.acc || 20, 300));
+      const sv = euMk.getElement()?.firstChild; if (sv) { sv.style.transform = `rotate(${D.rumo || 0}deg)`; sv.lastChild.style.display = D.rumo == null ? 'none' : ''; }
       if (Date.now() - arrastou > 12000) mapa.panTo([pos.lat, pos.lon], { animate: true, duration: 0.5 });
     }
+    atualizarRua(pos);
     if (rota) guiar(pos);
+  }
+  // nome da rua em tempo real (e guardado, para responder sem internet onde já passou)
+  let ruaEm = null, ruaT = 0, ruaBusca = false;
+  async function atualizarRua(pos) {
+    if (ruaBusca || D.acc > 80 || Date.now() - ruaT < 5000 || (ruaEm && dist(ruaEm, pos) * 1000 < 35)) return;
+    ruaBusca = true; ruaT = Date.now();
+    try { const r = await window.ruaDe?.(pos.lat, pos.lon); if (r) { ruaEm = pos; $('#pRua').textContent = r.rua + (r.bairro ? ' · ' + r.bairro : ''); } else $('#pRua').textContent = ''; } catch {} finally { ruaBusca = false; }
   }
   const SETAS = { left: '↰', right: '↱', 'slight left': '↖', 'slight right': '↗', 'sharp left': '↰', 'sharp right': '↱', straight: '↑', uturn: '⤺' };
   function instrucao(st) {
@@ -387,7 +400,7 @@ body.painel #musica{left:14px;bottom:44px}}
     }
   }
   const fmtDist = m => m >= 1000 ? (m / 1000).toFixed(1).replace('.', ',') + ' km' : (m < 100 ? Math.round(m / 10) * 10 : Math.round(m / 50) * 50) + ' m';
-  const falar = t => window.falarLocal ? window.falarLocal(t) : null;
+  const falar = t => (window.falarRota || window.falarLocal)?.(t);
   function desenharRota() {
     if (!mapa || !rota) return;
     linha?.remove(); destMk?.remove();
@@ -451,13 +464,13 @@ body.painel #musica{left:14px;bottom:44px}}
   // baixa os pedaços do mapa ao longo da rota para funcionar sem internet
   function prefetch(coords) {
     const tiles = new Set();
-    for (const z of [14, 15, 16]) for (let i = 0; i < coords.length; i += 3) {
+    for (const z of [15, 16, 17]) for (let i = 0; i < coords.length; i += 3) {
       const [lon, lat] = coords[i], n = 2 ** z, x = Math.floor((lon + 180) / 360 * n);
       const y = Math.floor((1 - Math.log(Math.tan(lat * Math.PI / 180) + 1 / Math.cos(lat * Math.PI / 180)) / Math.PI) / 2 * n);
       tiles.add(`${z}/${x}/${y}`);
     }
-    const lista = [...tiles].slice(0, 600); let i = 0;
-    const prox = () => { const t = lista[i++]; if (!t) return; const [z, x, y] = t.split('/'); const u = a => a.replace('{z}', z).replace('{x}', x).replace('{y}', y); Promise.all([fetch(u(TILE), { mode: 'cors' }), fetch(u(ROTULOS), { mode: 'cors' })]).catch(() => {}).finally(() => setTimeout(prox, 80)); };
+    const lista = [...tiles].slice(0, 1200); let i = 0;
+    const prox = () => { const t = lista[i++]; if (!t) return; const [z, x, y] = t.split('/'); const u = a => a.replace('{z}', z).replace('{x}', x).replace('{y}', y); fetch(u(TILE), { mode: 'cors' }).catch(() => {}).finally(() => setTimeout(prox, 80)); };
     prox();
   }
 

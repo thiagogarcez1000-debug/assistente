@@ -571,7 +571,7 @@ const DECL = {
   salvar_local: S('Grava um local com nome para usar depois ("salva aqui como...", "salva o endereço X como..."). Sem endereço, grava a posição atual do GPS.', { nome: str('Nome do local, ex.: casa da minha mãe, posto do Zé.'), endereco: str('Endereço; vazio = posição atual do GPS.') }, ['nome']),
   listar_locais: S('Lista os locais salvos.'),
   apagar_local: S('Apaga um local salvo.', { nome: str('Nome do local.') }, ['nome']),
-  onde_estou: S('Diz onde o usuário está agora (rua, bairro, cidade) pelo GPS do tablet.'),
+  onde_estou: S('Diz a rua, o bairro e a cidade onde ele está AGORA, pelo GPS. Use sempre que perguntar "que rua é essa", "em que rua eu estou", "que bairro é esse", "onde eu estou". Chame de novo a cada pergunta, porque ele anda.'),
   olhar_camera: S('Usa a câmera do tablet para ver algo e responder (o que é isso, ler um texto, um rótulo, um erro numa tela, um equipamento).', { pergunta: str('O que o usuário quer saber sobre o que a câmera mostra.'), camera: str('traseira (padrão) ou frontal') }, ['pergunta']),
   lembrar: S('Guarda uma informação para sempre ("lembra que", "anota que"). Use as palavras do usuário.', { fato: str('A informação.') }, ['fato']),
   consultar_memoria: S('Lê as anotações guardadas (todas ou com uma palavra).', { busca: str('Palavra para filtrar; vazio = todas.') }),
@@ -588,7 +588,7 @@ const DECL = {
   whatsapp_conta: S('Vincula o WhatsApp do usuário ao tablet (mostra o QR para ele ler com o celular) ou desconecta o WhatsApp do tablet.', { acao: { type: Type.STRING, enum: ['vincular', 'desvincular', 'abrir'] } }, ['acao']),
   listar_dispositivos_casa: S('Lista lâmpadas, tomadas e outros dispositivos do Smart Life/Tuya.'),
   controlar_dispositivo_casa: S('Liga ou desliga uma lâmpada/tomada do Smart Life/Tuya pelo nome.', { nome: str('Nome do dispositivo como está no app.'), ligar: { type: Type.BOOLEAN } }, ['nome', 'ligar']),
-  controlar_pc_sala: S('Controla os computadores do usuário e a TV (app MaxPlayer, IPTV) ligada em cada um. São dois: local "sala" (PC sala / TV da sala, é o padrão) e local "quarto" (PC do quarto / TV do quarto). Use "quarto" só quando ele falar em quarto. TV: "liga a TV" / "TV da sala" = acao ligar_tv. "Coloca no canal X" / "bota na Globo" = acao tv_canal, detalhe = trecho do nome do canal como aparece na lista do MaxPlayer (prefira a versão FHD). Exemplos: Globo Goiânia = "Anhanguera Goiânia FHD"; SBT Goiás = "GO | SBT FHD"; Record Goiás = "GO | Record"; Band = "Band"; ESPN = "ESPN FHD"; SporTV = "SporTV FHD"; Premiere = "Premiere"; Globo News = "Globo News". "Desliga a TV" / "apaga a TV" = acao tv_apagar (corta a imagem só da TV; o PC continua ligado). "Liga a imagem" / "acende a TV" = tv_acender. "Fecha o MaxPlayer" / "fecha a TV" = desligar_tv. "Desliga a TV em 30 minutos" = temporizador com detalhe "tv_apagar 30"; também vale "desligar_pc 60", "xbox_desligar 45" e "desligar_tv 20" (converta horas em minutos); temporizador_cancelar cancela e temporizador_ver diz o que está marcado. "Minimiza a TV / o MaxPlayer" = minimizar_tv; "volta a TV" = restaurar_tv; "tela cheia" = tela_cheia; "tela normal" / "sai da tela cheia" = tela_normal; "minimiza tudo" = minimizar_tudo. "Liga o PC do quarto" = ligar_pc_quarto. "Desliga o PC" = desligar_pc: antes peça confirmação em voz; cancelar_desligamento desfaz. "Reinicia o PC" = reiniciar_pc (também peça confirmação). "Coloca o PC para dormir" = suspender_pc. "Fecha a janela" = fechar_janela. "Volume em 40" = volume_definir, detalhe 40. Teclas do PC = tecla, detalhe: enter, esc, espaco, tab, cima, baixo, esquerda, direita, pagina_cima, pagina_baixo, f5, f11, com quantidade opcional ("baixo 3"). O menu da própria televisão (imagem, entrada HDMI, aplicativos da TV) ainda não é controlado: diga isso se ele pedir. Se ele disser "TV aqui" ou "TV no tablet", NÃO use esta ferramenta: use tv_no_tablet. Outras ações: abrir (programa), site, pesquisar, youtube, volume_subir, volume_descer, mudo, play, proxima, anterior, bloquear, status.', { local: { type: Type.STRING, enum: ['sala', 'quarto'] }, acao: str('Uma das ações: ligar_tv, tv_canal, desligar_tv, tela_cheia, tela_normal, minimizar_tv, restaurar_tv, tv_apagar, tv_acender, temporizador, temporizador_cancelar, temporizador_ver, minimizar_tudo, ligar_pc_quarto, desligar_pc, reiniciar_pc, suspender_pc, cancelar_desligamento, fechar_janela, tecla, volume_definir, abrir, site, pesquisar, youtube, volume_subir, volume_descer, mudo, play, proxima, anterior, bloquear, status.'), detalhe: str('Nome do canal, do programa, endereço do site, o que pesquisar, ou quantos passos de volume.') }, ['acao']),
+  controlar_pc_sala: S('Controla os computadores do usuário e a TV (app MaxPlayer, IPTV) ligada em cada um. São dois: local "sala" (PC sala / TV da sala, é o padrão) e local "quarto" (PC do quarto / TV do quarto). Use "quarto" só quando ele falar em quarto. TV: "liga a TV" / "TV da sala" = acao ligar_tv. "Coloca no canal X" / "bota na Globo" = acao tv_canal, detalhe = trecho do nome do canal como aparece na lista do MaxPlayer (prefira a versão FHD). Exemplos: Globo Goiânia = "Anhanguera Goiânia FHD"; SBT Goiás = "GO | SBT FHD"; Record Goiás = "GO | Record"; Band = "Band"; ESPN = "ESPN FHD"; SporTV = "SporTV FHD"; Premiere = "Premiere"; Globo News = "Globo News". "Desliga a TV" / "apaga a TV" = acao tv_apagar (corta a imagem só da TV; o PC continua ligado). "Liga a imagem" / "acende a TV" = tv_acender. "Fecha o MaxPlayer" / "fecha a TV" = desligar_tv. "Desliga a TV em 30 minutos" = temporizador com detalhe "tv_apagar 30"; também vale "desligar_pc 60", "xbox_desligar 45" e "desligar_tv 20" (converta horas em minutos); temporizador_cancelar cancela e temporizador_ver diz o que está marcado. "Minimiza a TV / o MaxPlayer" = minimizar_tv; "volta a TV" = restaurar_tv; "tela cheia" = tela_cheia; "tela normal" / "sai da tela cheia" = tela_normal; "minimiza tudo" = minimizar_tudo. "Liga o PC do quarto" = ligar_pc com local quarto; "liga o PC da sala" = ligar_pc com local sala (acorda pela rede). "Desliga o PC" = desligar_pc: antes peça confirmação em voz; cancelar_desligamento desfaz. "Reinicia o PC" = reiniciar_pc (também peça confirmação). "Coloca o PC para dormir" = suspender_pc. "Fecha a janela" = fechar_janela. "Volume em 40" = volume_definir, detalhe 40. Teclas do PC = tecla, detalhe: enter, esc, espaco, tab, cima, baixo, esquerda, direita, pagina_cima, pagina_baixo, f5, f11, com quantidade opcional ("baixo 3"). O menu da própria televisão (imagem, entrada HDMI, aplicativos da TV) ainda não é controlado: diga isso se ele pedir. Se ele disser "TV aqui" ou "TV no tablet", NÃO use esta ferramenta: use tv_no_tablet. Outras ações: abrir (programa), site, pesquisar, youtube, volume_subir, volume_descer, mudo, play, proxima, anterior, bloquear, status.', { local: { type: Type.STRING, enum: ['sala', 'quarto'] }, acao: str('Uma das ações: ligar_tv, tv_canal, desligar_tv, tela_cheia, tela_normal, minimizar_tv, restaurar_tv, tv_apagar, tv_acender, temporizador, temporizador_cancelar, temporizador_ver, minimizar_tudo, ligar_pc_quarto, desligar_pc, reiniciar_pc, suspender_pc, cancelar_desligamento, fechar_janela, tecla, volume_definir, abrir, site, pesquisar, youtube, volume_subir, volume_descer, mudo, play, proxima, anterior, bloquear, status.'), detalhe: str('Nome do canal, do programa, endereço do site, o que pesquisar, ou quantos passos de volume.') }, ['acao']),
   controlar_xbox: S('Controla o Xbox do usuário. ligar; desligar (só quando ele pedir claramente); status = se está ligado e o que está aberto; botao = apertar botões do controle, detalhe com os botões em ordem separados por vírgula e quantidade opcional, ex.: "baixo 2, ok" (botões: inicio, ok, voltar, cima, baixo, esquerda, direita, menu, visualizar, x, y, lb, rb); midia = o que está tocando, detalhe: play, pausar, parar, proxima, anterior, avancar, retroceder; gravar = salvar o último minuto do jogo. "Desliga o Xbox em 30 minutos" = controlar_pc_sala com acao temporizador e detalhe "xbox_desligar 30". Abrir um jogo ou aplicativo pelo nome ainda não existe: ofereça navegar com os botões.', { acao: { type: Type.STRING, enum: ['ligar', 'desligar', 'status', 'botao', 'midia', 'gravar'] }, detalhe: str('Botões ou comando de mídia.') }, ['acao']),
   limpar_memoria: S('Limpa o que deixa a Alexa lenta (conversa antiga acumulada, agendamentos vencidos, arquivos velhos) e reinicia a tela em segundos. Use quando ele pedir para limpar o cache, limpar a memória, ficar mais rápida ou reiniciar. Não apaga cadastros, voz, listas, contatos nem músicas. Avise em uma frase curta que volta em alguns segundos.', {}),
   mostrar_links: S('Mostra na tela botões grandes e clicáveis. Use quando ele pedir um link, quiser comprar ou pesquisar um produto numa loja, ou ver pedidos. Ex.: "me dá o link de um carregador na Shopee" = loja shopee, buscas ["carregador turbo tipo c"]. Para comparar, chame com loja "todas". "Meus pedidos na Shopee" = tipo pedidos. Você NÃO compra nem paga: quem escolhe e finaliza é ele. Não invente preço nem endereço de produto.', { loja: { type: Type.STRING, enum: ['shopee', 'mercado_livre', 'amazon', 'magalu', 'aliexpress', 'google', 'youtube', 'maps', 'todas'] }, buscas: { type: Type.ARRAY, items: { type: Type.STRING }, description: 'Um a seis termos de busca, curtos.' }, tipo: { type: Type.STRING, enum: ['busca', 'pedidos'] } }, ['loja']),
@@ -669,7 +669,12 @@ const FUNCOES = {
   },
   listar_locais: () => { const l = LS.get('as_locais', {}); const v = Object.values(l); return (cfg.casa ? `casa: ${cfg.casa}; ` : '') + (cfg.trabalho ? `trabalho: ${cfg.trabalho}; ` : '') + (v.map(x => `${x.nome}: ${x.end || x.ll}`).join('; ') || 'Nenhum outro local salvo.'); },
   apagar_local: ({ nome }) => { const l = LS.get('as_locais', {}); const k = Object.keys(l).find(x => x.includes(String(nome).toLowerCase().trim())); if (!k) return 'Não achei esse local.'; delete l[k]; LS.set('as_locais', l); return `Local ${k} apagado.`; },
-  onde_estou: async () => { const p = await gps(); return `Você está em ${await enderecoDe(p.lat, p.lon).catch(() => `${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}`)} (precisão ~${Math.round(p.acc)} m).`; },
+  onde_estou: async () => {
+    const p = await gps(8000).catch(e => { const u = LS.get('as_ultpos', null); if (u?.lat) return { ...u, acc: null }; throw e; });
+    const r = await ruaDe(p.lat, p.lon).catch(() => null);
+    if (!r) return `Não consegui o nome da rua agora${navigator.onLine ? '' : ' (sem internet, e ele ainda não passou por aqui com a Alexa ligada)'}. Posição ${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}.`;
+    return `${r.rua}${r.bairro ? ', ' + r.bairro : ''}${r.cidade ? ', ' + r.cidade : ''}.${p.acc > 60 ? ` O GPS está impreciso agora (${Math.round(p.acc)} m), pode ser uma rua vizinha.` : ''} Responda só com a rua e o bairro.`;
+  },
   olhar_camera: ({ pergunta, camera }) => olharCamera(pergunta, camera),
   lembrar: ({ fato }) => { const m = LS.get('as_memoria', []); m.push({ q: new Date().toLocaleString('pt-BR'), t: fato }); LS.set('as_memoria', m); return `Guardado (${m.length} anotações).`; },
   consultar_memoria: ({ busca }) => { let m = LS.get('as_memoria', []); if (busca) m = m.filter(x => x.t.toLowerCase().includes(String(busca).toLowerCase())); return m.slice(-40).map(x => `[${x.q}] ${x.t}`).join('; ') || 'Nenhuma anotação encontrada.'; },
@@ -729,8 +734,9 @@ const FUNCOES = {
   },
   comandar_outro_aparelho: ({ pedido }) => enviarParaOutro(pedido),
   controlar_pc_sala: ({ acao, detalhe, local }) => {
-    // ligar o PC do quarto e o Xbox quem faz é o PC da sala, que fica ligado
-    const alvo = local === 'quarto' && acao !== 'ligar_pc_quarto' ? 'quarto' : 'sala';
+    // ligar pela rede: quem acorda um PC é o outro, que está ligado
+    if (/^ligar_pc/.test(acao)) return ligarPc(/quarto/.test(acao) || local === 'quarto' ? 'quarto' : 'sala');
+    const alvo = local === 'quarto' ? 'quarto' : 'sala';
     return pedirAoPc(alvo, acao, detalhe, /tv|canal|tela/.test(acao) ? 60000 : 15000);
   },
   controlar_xbox: ({ acao, detalhe }) => pedirAoPc('sala', 'xbox_' + acao, detalhe, 30000),
@@ -932,6 +938,13 @@ function pedirAoPc(alvo, acao, detalhe, ms) {
   const id = Math.random().toString(36).slice(2, 10);
   publicar({ tipo: 'pc', local: alvo, id, acao, detalhe: detalhe || '' });
   return new Promise(ok => { esperando.set(id, ok); setTimeout(() => { if (esperando.delete(id)) ok(`O PC ${alvo === 'quarto' ? 'do quarto' : 'da sala'} não respondeu (pode estar desligado ou com o agente fechado).`); }, ms); });
+}
+async function ligarPc(qual) {
+  const outro = qual === 'quarto' ? 'sala' : 'quarto', nome = { sala: 'da sala', quarto: 'do quarto' };
+  const [vivo, r] = await Promise.all([pedirAoPc(qual, 'status', '', 5000), pedirAoPc(outro, 'ligar_pc', qual, 9000)]);
+  if (!/não respondeu/.test(vivo)) return `O PC ${nome[qual]} já está ligado.`;
+  if (/não respondeu/.test(r)) return `Não deu: para acordar o PC ${nome[qual]}, o PC ${nome[outro]} precisa estar ligado, e ele não respondeu.`;
+  return r;
 }
 async function ouvirCanal() {
   if (!cfg.canal || window._canalES) return;
@@ -1430,12 +1443,28 @@ function renderCarro() {
   ].filter(Boolean).join(' &nbsp;·&nbsp; ');
 }
 setInterval(renderCarro, 1000);
-function gps() {
+function gps(ms = 15000) {
   return new Promise((ok, erro) => navigator.geolocation.getCurrentPosition(
     p => ok({ lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy }),
     e => erro(new Error('GPS indisponível: ' + e.message + '. Permita a localização para o app.')),
-    { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 }));
+    { enableHighAccuracy: true, timeout: ms, maximumAge: 3000 }));
 }
+// rua pela posição; guarda onde já passou (até 3000 pontos) para responder sem internet
+const metros = (a, b, c, d) => Math.hypot((c - a) * 111320, (d - b) * 111320 * Math.cos(a * Math.PI / 180));
+let ruasG = null;
+async function ruaDe(lat, lon) {
+  ruasG ||= LS.get('as_ruas', []);
+  try {
+    const j = await (await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&accept-language=pt-BR&zoom=17&lat=${lat}&lon=${lon}`, { signal: AbortSignal.timeout(5000) })).json(), a = j.address || {};
+    const rua = a.road || a.pedestrian || a.highway || j.name; if (!rua) return null;
+    const r = { rua, bairro: a.suburb || a.neighbourhood || a.quarter || '', cidade: a.city || a.town || a.village || a.municipality || '' };
+    ruasG.push([+lat.toFixed(5), +lon.toFixed(5), r.rua, r.bairro, r.cidade]); if (ruasG.length > 3000) ruasG.splice(0, 300); LS.set('as_ruas', ruasG); return r;
+  } catch (e) {
+    let m = null, md = 60; for (const g of ruasG) { const d = metros(lat, lon, g[0], g[1]); if (d < md) { md = d; m = g; } }
+    if (m) return { rua: m[2], bairro: m[3], cidade: m[4] }; throw e;
+  }
+}
+window.ruaDe = ruaDe;
 async function enderecoDe(lat, lon) {
   const j = await (await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&accept-language=pt-BR&zoom=18&lat=${lat}&lon=${lon}`)).json();
   const a = j.address || {};
@@ -1522,6 +1551,13 @@ function falarLocal(texto) {
   } catch {}
 }
 window.falarLocal = falarLocal;
+// avisos da rota com a voz da Alexa; sem internet, ocupada ou se ela demorar, usa a voz do tablet para não perder a curva
+window.falarRota = texto => {
+  if (!pronto || !session || estado === 'ativo' || falando() || !navigator.onLine || redeRuim) return falarLocal(texto);
+  const antes = ultimaAtividade; rejeitado = false;
+  aviso(`Você é a voz do GPS. Diga só esta frase, palavra por palavra, sem comentar nada: "${texto}"`);
+  setTimeout(() => { if (!falando() && ultimaAtividade === antes) { rejeitado = true; falarLocal(texto); } }, 2600);
+};
 const normTxt = t => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\b(alexa|jarvis|hey|ei|por favor|me diga|me fala)\b/g, ' ').replace(/\s+/g, ' ').trim();
 // memória do que já foi perguntado: sem internet, ela responde o que já respondeu antes
 const memQA = LS.get('as_qa', []);
@@ -1613,6 +1649,7 @@ async function comandoOffline(t) {
   if (/\b(cancela|cancelar) (a )?rota\b/.test(n)) return window.Painel.comando('cancelar_rota');
   if (/\b(amplia|ampliar|tela cheia|aumenta o mapa)\b/.test(n)) return window.Painel.comando('ampliar');
   if (/\b(tela normal|volta o painel|diminui o mapa|volta pro painel)\b/.test(n)) return window.Painel.comando('tela_normal');
+  if (/\b(que rua|qual rua|qual e a rua|nome d(a|essa) rua|que bairro|onde (eu )?(estou|to|tou))\b/.test(n)) return F.onde_estou().then(r => r.replace(/ Responda só.*$/, ''));
   if (/\bmapa\b/.test(n)) return window.Painel.comando('mapa');
   if (/\bforca g\b/.test(n)) return window.Painel.comando('forca_g');
   if (/\b(velocidade|media|viagem|quilometr|maxima)\b/.test(n)) return window.Painel.status();
