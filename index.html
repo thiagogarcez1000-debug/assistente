@@ -586,7 +586,8 @@ const DECL = {
   whatsapp_conta: S('Vincula o WhatsApp do usuário ao tablet (mostra o QR para ele ler com o celular) ou desconecta o WhatsApp do tablet.', { acao: { type: Type.STRING, enum: ['vincular', 'desvincular', 'abrir'] } }, ['acao']),
   listar_dispositivos_casa: S('Lista lâmpadas, tomadas e outros dispositivos do Smart Life/Tuya.'),
   controlar_dispositivo_casa: S('Liga ou desliga uma lâmpada/tomada do Smart Life/Tuya pelo nome.', { nome: str('Nome do dispositivo como está no app.'), ligar: { type: Type.BOOLEAN } }, ['nome', 'ligar']),
-  controlar_pc_sala: S('Controla o computador "PC sala" do usuário pela internet (quando ele disser "PC sala", "no computador", "no PC") e a TV DA SALA, que está ligada nesse PC com o app MaxPlayer (IPTV). TV: "liga a TV" / "TV da sala" = acao ligar_tv. "Coloca no canal X" / "bota na Globo" = acao tv_canal, detalhe = trecho do nome do canal como aparece na lista do MaxPlayer (prefira a versão FHD). Exemplos: Globo Goiânia = "Anhanguera Goiânia FHD"; SBT Goiás = "GO | SBT FHD"; Record Goiás = "GO | Record"; Band = "Band"; ESPN = "ESPN FHD"; SporTV = "SporTV FHD"; Premiere = "Premiere"; Globo News = "Globo News". "Desliga a TV" = acao desligar_tv. Se ele disser "TV aqui" ou "TV no tablet", NÃO use esta ferramenta: use tv_no_tablet. Outras ações: abrir (programa), site, pesquisar, youtube, volume_subir, volume_descer, mudo, play, proxima, anterior, bloquear, status.', { acao: str('Uma das ações: ligar_tv, tv_canal, desligar_tv, abrir, site, pesquisar, youtube, volume_subir, volume_descer, mudo, play, proxima, anterior, bloquear, status.'), detalhe: str('Nome do canal, do programa, endereço do site, o que pesquisar, ou quantos passos de volume.') }, ['acao']),
+  controlar_pc_sala: S('Controla os computadores do usuário e a TV (app MaxPlayer, IPTV) ligada em cada um. São dois: local "sala" (PC sala / TV da sala, é o padrão) e local "quarto" (PC do quarto / TV do quarto). Use "quarto" só quando ele falar em quarto. TV: "liga a TV" / "TV da sala" = acao ligar_tv. "Coloca no canal X" / "bota na Globo" = acao tv_canal, detalhe = trecho do nome do canal como aparece na lista do MaxPlayer (prefira a versão FHD). Exemplos: Globo Goiânia = "Anhanguera Goiânia FHD"; SBT Goiás = "GO | SBT FHD"; Record Goiás = "GO | Record"; Band = "Band"; ESPN = "ESPN FHD"; SporTV = "SporTV FHD"; Premiere = "Premiere"; Globo News = "Globo News". "Desliga a TV" = acao desligar_tv. "Minimiza a TV / o MaxPlayer" = minimizar_tv; "volta a TV" = restaurar_tv; "minimiza tudo" = minimizar_tudo. "Liga o PC do quarto" = ligar_pc_quarto. "Desliga o PC" = desligar_pc: antes peça confirmação em voz; cancelar_desligamento desfaz. Se ele disser "TV aqui" ou "TV no tablet", NÃO use esta ferramenta: use tv_no_tablet. Outras ações: abrir (programa), site, pesquisar, youtube, volume_subir, volume_descer, mudo, play, proxima, anterior, bloquear, status.', { local: { type: Type.STRING, enum: ['sala', 'quarto'] }, acao: str('Uma das ações: ligar_tv, tv_canal, desligar_tv, minimizar_tv, restaurar_tv, minimizar_tudo, ligar_pc_quarto, desligar_pc, cancelar_desligamento, abrir, site, pesquisar, youtube, volume_subir, volume_descer, mudo, play, proxima, anterior, bloquear, status.'), detalhe: str('Nome do canal, do programa, endereço do site, o que pesquisar, ou quantos passos de volume.') }, ['acao']),
+  controlar_xbox: S('Xbox do usuário: ligar ou ver se está ligado. Outras funções (desligar, abrir jogo, controle) ainda não estão vinculadas: diga isso se ele pedir.', { acao: { type: Type.STRING, enum: ['ligar', 'status'] } }, ['acao']),
   tv_no_tablet: S('Abre a TV (app MaxPlayer) AQUI no tablet, quando ele pedir "TV aqui" ou "TV no tablet".', { canal: str('Canal pedido, se houver.') }, []),
   comandar_outro_aparelho: S('Manda um pedido para a outra Alexa do usuário (a do tablet de casa, ou a do celular) pela internet, e devolve a resposta dela. Use quando o usuário pedir algo para "a Alexa de casa", "o tablet", "a sala", ou algo que só o outro aparelho faz (tocar música lá, timer lá, luzes, falar algo lá).', { pedido: str('O pedido, em uma frase, como o usuário falaria para ela.') }, ['pedido']),
   cadastrar_voz: S('Começa o cadastro da voz de uma pessoa, para a Alexa só obedecer vozes cadastradas. Use em "cadastra a minha voz", "adiciona a voz da Maria". Depois de chamar, diga só: "Pode falar o meu nome quatro vezes, com uma pausa entre elas" e mais nada.', { nome: str('Nome da pessoa. Se ele disser "minha voz", use Thiago.') }, ['nome']),
@@ -725,12 +726,12 @@ const FUNCOES = {
     return res.join('; ');
   },
   comandar_outro_aparelho: ({ pedido }) => enviarParaOutro(pedido),
-  controlar_pc_sala: ({ acao, detalhe }) => {
-    if (!cfg.canal) return 'A ligação com o PC não está configurada.';
-    const id = Math.random().toString(36).slice(2, 10);
-    publicar({ tipo: 'pc', id, acao, detalhe: detalhe || '' });
-    return new Promise(ok => { esperando.set(id, ok); setTimeout(() => { if (esperando.delete(id)) ok('O PC sala não respondeu (pode estar desligado ou com o agente fechado).'); }, /tv|canal/.test(acao) ? 45000 : 15000); });
+  controlar_pc_sala: ({ acao, detalhe, local }) => {
+    // ligar o PC do quarto e o Xbox quem faz é o PC da sala, que fica ligado
+    const alvo = local === 'quarto' && acao !== 'ligar_pc_quarto' ? 'quarto' : 'sala';
+    return pedirAoPc(alvo, acao, detalhe, /tv|canal/.test(acao) ? 60000 : 15000);
   },
+  controlar_xbox: ({ acao }) => pedirAoPc('sala', acao === 'ligar' ? 'xbox_ligar' : 'xbox_status', '', 25000),
   tv_no_tablet: ({ canal }) => {
     if (cfg.aparelho !== 'tablet') return 'A TV por aqui só existe no tablet.';
     if (!cfg.canal) return 'A ligação com o PC não está configurada.';
@@ -862,6 +863,12 @@ function enviarParaOutro(pedido) {
   const id = Math.random().toString(36).slice(2, 10);
   publicar({ tipo: 'cmd', id, texto: pedido });
   return new Promise(ok => { esperando.set(id, ok); setTimeout(() => { if (esperando.delete(id)) ok('O outro aparelho não respondeu (pode estar desligado ou sem internet).'); }, 18000); });
+}
+function pedirAoPc(alvo, acao, detalhe, ms) {
+  if (!cfg.canal) return 'A ligação com o PC não está configurada.';
+  const id = Math.random().toString(36).slice(2, 10);
+  publicar({ tipo: 'pc', local: alvo, id, acao, detalhe: detalhe || '' });
+  return new Promise(ok => { esperando.set(id, ok); setTimeout(() => { if (esperando.delete(id)) ok(`O PC ${alvo === 'quarto' ? 'do quarto' : 'da sala'} não respondeu (pode estar desligado ou com o agente fechado).`); }, ms); });
 }
 function ouvirCanal() {
   if (!cfg.canal || window._canalES) return;
