@@ -1389,13 +1389,13 @@ function numeroDe(contato) {
   return n;
 }
 // manda para a macro "AlexaZap" do MacroDroid, que mexe no WhatsApp do tablet
-// A macro abre whatsapp://send?{texto}, espera 5 s e toca no botão cuja descrição é igual a {botao} (aceita *)
+// A macro abre whatsapp://send?{texto}, espera 9 s e toca no botão cuja descrição é igual a {botao} (aceita *)
 const BOTAO_ZAP = { mensagem: 'Enviar', ligar: '*de voz', video: '*de vídeo' };
 function zap(acao, numero = '', texto = '') {
   const destino = 'phone=' + numero + (texto ? '&text=' + encodeURIComponent(texto) : '');
   const u = cfg.zapWebhook + (cfg.zapWebhook.includes('?') ? '&' : '?') + 'botao=' + encodeURIComponent(BOTAO_ZAP[acao] || 'nenhum') + '&texto=' + encodeURIComponent(destino);
   fetch(u, { mode: 'no-cors' }).catch(() => {});
-  if (acao === 'mensagem' && cfg.zapVolta) setTimeout(() => fetch(cfg.zapVolta, { mode: 'no-cors' }).catch(() => {}), 11000);   // mensagem enviada: volta para a Alexa
+  if (acao === 'mensagem' && cfg.zapVolta) setTimeout(() => fetch(cfg.zapVolta, { mode: 'no-cors' }).catch(() => {}), 17000);   // mensagem enviada: volta para a Alexa
 }
 async function geocodificar(txt) {
   const cache = LS.get('as_geo', {}), k = normTxt(txt);
