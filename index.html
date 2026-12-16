@@ -1062,14 +1062,12 @@ function aoScore(score) {
 const limiar = () => 1 - cfg.sens;           // sens 0.5 -> limiar 0.5
 
 // ------------------------------------------------------------ verificação de voz (só no celular)
-const bufVoz = []; let bufVozN = 0, cadastroVoz = null, spk = null, spkSeq = 0; const spkEsp = new Map();
+const bufVoz = []; let bufVozN = 0, cadastroVoz = null, spkSeq = 0; const spkEsp = new Map();
 const vozes = () => LS.get('as_vozes', []);
 function mostrarVozes() { const v = vozes(); const e = $('#listaVozes'); if (e) e.textContent = v.length ? 'Cadastradas: ' + v.map(x => x.nome).join(', ') : 'Nenhuma voz cadastrada.'; }
 function spkWorker() {
-  if (spk) return spk;
-  spk = new Worker('spkworker.js');
-  spk.onmessage = e => { const m = e.data; const f = spkEsp.get(m.id); if (f) { spkEsp.delete(m.id); f(m); } };
-  return spk;
+  // roda dentro do detector da palavra (mesmo motor): um segundo motor derrubava a página por falta de memória
+  return { postMessage: (m, t) => window._wwWorker?.postMessage(m.tipo === 'init' ? { tipo: 'voz_init' } : m, t || []) };
 }
 function embAgora() {
   const tot = new Int16Array(bufVozN); let o = 0; for (const f of bufVoz) { tot.set(f, o); o += f.length; }
@@ -1259,6 +1257,7 @@ async function carregarPalavra() {
     w.onmessage = e => {
       const m = e.data;
       if (m.tipo === 'score') { const D = window.__dbg; if (D) { D.ms = +((D.ms || m.ms) * 0.95 + m.ms * 0.05).toFixed(1); D.descartes = m.descartes; } aoScore(m.s); }
+      else if (m.tipo === 'emb' || m.tipo === 'erro_voz') { const f = spkEsp.get(m.id); if (f) { spkEsp.delete(m.id); f(m); } }
       else if (m.tipo === 'pronto') ok();
       else if (m.tipo === 'erro') falha(new Error(m.msg));
     };
