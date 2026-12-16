@@ -81,9 +81,9 @@ body.painel #musica{left:18px;bottom:14px;width:210px;z-index:5;border-color:var
 #painel .pData{font-size:14px;letter-spacing:1px}
 #painel .pChips{flex-wrap:nowrap;gap:6px}
 #painel .pBtns{width:100%}#painel .pBtns button{flex:1;padding:12px 6px}
-#painel .pMeio{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:minmax(0,.62fr) minmax(0,1fr)}
+#painel .pMeio{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:minmax(0,.7fr) minmax(0,1fr)}
 #painel .pDir{grid-column:1/-1;grid-row:2}
-#painel .pRumo{font-size:52px}#painel .pSub{letter-spacing:.5px}#painel .pCentro{gap:8px}
+#painel .pRumo{font-size:30px}#painel .pSub{letter-spacing:.5px;font-size:14px}#painel .pCentro{gap:6px}#painel .pAlexa{padding:8px 12px}#painel .pEstado{font-size:19px}#painel .pLeg{font-size:15px;max-height:58px}#painel .pCentro>div:first-child{display:flex;gap:10px;align-items:center}
 #painel .pTiles{grid-template-columns:repeat(3,minmax(0,1fr))}
 #painel .pMus{grid-column:1/-1;min-height:64px;order:9}
 #painel .pRodape{padding-left:0}

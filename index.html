@@ -53,6 +53,7 @@ a.btn{text-decoration:none;color:var(--ink);display:inline-flex;align-items:cent
 /* player */
 #musica{position:fixed;left:20px;bottom:84px;width:min(340px,42vw);border-radius:14px;overflow:hidden;border:1px solid var(--linha);background:#000;display:none;z-index:5}
 #musica.on{display:block}
+@media (orientation:portrait){body:not(.painel):not(.carro) #musica{width:210px;bottom:76px;left:12px}body:not(.painel):not(.carro):has(#musica.on) #centro{padding-bottom:0}body:not(.painel):not(.carro):has(#musica.on) #legenda{position:relative;z-index:6;background:rgba(6,12,20,.9);border-radius:12px;padding:6px 10px}}
 #musica .tit{font-size:13px;padding:6px 10px;color:var(--mudo);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #ytbox{aspect-ratio:16/9}
 #ytbox iframe{width:100%;height:100%;border:0}
@@ -557,7 +558,8 @@ const DECL = {
   ler_lista: S('Lê os itens de uma lista.', { lista: str('Nome da lista; padrão compras.') }),
   limpar_lista: S('Apaga todos os itens de uma lista.', { lista: str('Nome da lista; padrão compras.') }),
   previsao_do_tempo: S('Tempo agora e previsão de hoje, amanhã e depois.', { cidade: str('Cidade; vazio = cidade do usuário.') }),
-  tocar_musica: S('Toca música, artista, playlist ou vídeo do YouTube aqui no aparelho.', { pedido: str('O que tocar.') }, ['pedido']),
+  tocar_spotify: S('Toca no SPOTIFY dele (ele assina o Premium e está logado neste aparelho). É o PADRÃO para qualquer pedido de música, artista, gênero ou playlist. Playlists dele: Modão, Sertanejo Universitário, Sertanejo Moderno, MPB, Rock Nacional. Você TEM acesso ao Spotify por esta ferramenta: nunca diga que não tem.', { pedido: str('Playlist, gênero, ou música e artista. Vazio = qualquer playlist dele.') }),
+  tocar_musica: S('Toca vídeo ou música pelo YouTube. Use SÓ quando ele disser YouTube ou vídeo, ou se o Spotify falhar.', { pedido: str('O que tocar.') }, ['pedido']),
   controlar_musica: S('Controla a música: pausar, continuar, proxima, anterior ou parar.', { acao: str('pausar|continuar|proxima|anterior|parar') }, ['acao']),
   ajustar_volume: S('Volume geral de 0 a 10, ou aumentar/diminuir.', { nivel: num('0 a 10'), acao: str('definir|aumentar|diminuir') }),
   modo_noturno: S('Liga ou desliga o modo noturno (tela escura).', { ligar: { type: Type.BOOLEAN } }, ['ligar']),
@@ -622,11 +624,13 @@ const FUNCOES = {
     const dia = i => `mín ${Math.round(d.temperature_2m_min[i])}, máx ${Math.round(d.temperature_2m_max[i])}, ${CLIMA[d.weather_code[i]] || 'variável'}, chuva ${d.precipitation_probability_max[i]}%`;
     return `${c.lugar}: agora ${Math.round(c.current.temperature_2m)} graus (sensação ${Math.round(c.current.apparent_temperature)}), ${CLIMA[c.current.weather_code] || 'variável'}, umidade ${c.current.relative_humidity_2m}%. Hoje: ${dia(0)}. Amanhã: ${dia(1)}. Depois de amanhã: ${dia(2)}.`;
   },
+  tocar_spotify: ({ pedido }) => tocarSpotify(pedido),
   tocar_musica: ({ pedido }) => navigator.onLine ? tocarMusica(pedido) : window.Midia.tocarLocal(pedido),
   tocar_radio: ({ pedido }) => window.Midia.tocarRadio(pedido),
   minhas_musicas: ({ pedido }) => window.Midia.tocarLocal(pedido || ''),
   fazer_ligacao: ({ contato }) => fazerLigacao(contato),
   controlar_musica: ({ acao }) => {
+    if (spotifyAtivo()) return controlarSpotify(/prox|pula|passa/.test(acao) ? 'proxima' : /anter|volta/.test(acao) ? 'anterior' : /contin|toca/.test(acao) ? 'tocar' : /parar/.test(acao) ? 'parar' : 'pausar');
     const a = String(acao).toLowerCase();
     if (window.Midia?.modo()) return window.Midia.controlar(acao);
     if (!ytPlayer && ytFila.length && (a.startsWith('cont') || a.startsWith('volt'))) { $('#musica').classList.add('on'); return carregarYT().then(() => { tocarAtual(); return 'Retomando: ' + (ytFila[ytIdx]?.t || 'música'); }); }
@@ -768,7 +772,7 @@ Chame o usuário de "${cfg.nome}". A cidade dele é ${cfg.cidade}. Agora é ${ag
 FALE SEMPRE em português do Brasil, com sotaque brasileiro natural. Seja MUITO rápido e curto: normalmente uma ou duas frases. Nada de listas longas, markdown, links ou emojis.
 Comece a responder imediatamente; nunca diga "vou verificar", "um momento" ou "deixe-me ver".
 Nunca fale o seu próprio nome em voz alta, porque isso aciona o microfone.
-Use as ferramentas sempre que fizer sentido: timers, alarmes, lembretes (calcule a data e hora a partir de agora), listas de compras, tempo, música do YouTube, volume, parar, modo noturno.
+Use as ferramentas sempre que fizer sentido: timers, alarmes, lembretes (calcule a data e hora a partir de agora), listas de compras, tempo, música do Spotify, volume, parar, modo noturno.
 Para notícias, placares, preços e fatos atuais, use a pesquisa do Google se estiver disponível; se não estiver, diga com honestidade que não consegue ver notícias agora.
 Você também conversa, explica, faz contas, conversões, traduções, receitas, piadas e curiosidades, como uma Alexa muito mais esperta.
 Rotina "bom dia": diga a hora, o tempo de hoje, o que há marcado na agenda e, se puder pesquisar, uma manchete. Rotina "boa noite": deseje boa noite, ligue o modo noturno e diga o primeiro alarme de amanhã, se houver.
@@ -785,6 +789,11 @@ Quando o usuário agradecer ou encerrar ("obrigado", "só isso", "valeu", "pode 
 }
 
 // ------------------------------------------------------------ conexão com o Gemini (sempre aquecida)
+// uma Alexa por vez: a mais nova fica, as outras abas se encerram (cada cópia gasta memória, microfone e conexão)
+if (navigator.locks && !/[?&]teste\b/.test(location.search)) navigator.locks.request('alexa-unica', { steal: true }, () => new Promise(() => {})).catch(() => {
+  try { window._mic?.stream.getTracks().forEach(t => t.stop()); window._mic?.ctx.close(); session?.close(); } catch {}
+  location.replace('dormindo.html');
+});
 let ai = null, session = null, pronto = false, conectando = false, iniciado = false;
 let resumeHandle = LS.get('as_handle', null);
 let pendente = null;   // último pedido ainda sem resposta: { txt } ou { audio: [], fim }
@@ -1451,9 +1460,13 @@ function gps(ms = 15000) {
 }
 // rua pela posição; guarda onde já passou (até 3000 pontos) para responder sem internet
 const metros = (a, b, c, d) => Math.hypot((c - a) * 111320, (d - b) * 111320 * Math.cos(a * Math.PI / 180));
-let ruasG = null;
+let ruasG = null; const ruaMem = [];   // ruaMem: só enquanto o app está aberto
 async function ruaDe(lat, lon) {
   ruasG ||= LS.get('as_ruas', []);
+  try { // o mapa da Esri conhece ruas que o OpenStreetMap não tem (ex.: Santos Dumont); só consulta, não guarda
+    const j = await (await fetch(`https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/reverseGeocode?f=json&langCode=pt&featureTypes=StreetAddress,PointAddress&location=${lon},${lat}`, { signal: AbortSignal.timeout(4000) })).json(), a = j.address;
+    if (a?.Address) { const rua = a.Address.replace(new RegExp('[ ,]+' + (a.AddNum || '\\d+(-\\d+)?') + '$'), '').replace(/\bSd\b/, 'SD'); if (rua) { const r = { rua, bairro: (a.District || a.Neighborhood || '').replace(/^Bairro /, ''), cidade: a.City || '' }; ruaMem.push([lat, lon, r]); if (ruaMem.length > 400) ruaMem.shift(); return r; } }
+  } catch {}
   try {
     const j = await (await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&accept-language=pt-BR&zoom=17&lat=${lat}&lon=${lon}`, { signal: AbortSignal.timeout(5000) })).json(), a = j.address || {};
     const rua = a.road || a.pedestrian || a.highway || j.name; if (!rua) return null;
@@ -1461,6 +1474,7 @@ async function ruaDe(lat, lon) {
     ruasG.push([+lat.toFixed(5), +lon.toFixed(5), r.rua, r.bairro, r.cidade]); if (ruasG.length > 3000) ruasG.splice(0, 300); LS.set('as_ruas', ruasG); return r;
   } catch (e) {
     let m = null, md = 60; for (const g of ruasG) { const d = metros(lat, lon, g[0], g[1]); if (d < md) { md = d; m = g; } }
+    for (const g of ruaMem) { const d = metros(lat, lon, g[0], g[1]); if (d < md) { md = d; m = [0, 0, g[2].rua, g[2].bairro, g[2].cidade]; } }
     if (m) return { rua: m[2], bairro: m[3], cidade: m[4] }; throw e;
   }
 }
@@ -1601,6 +1615,34 @@ function abrirViagem(foco) {
   x.style.cssText = 'border-radius:16px;border:1px solid #445;background:#161b21;color:#fff;font:600 clamp(20px,4vmin,34px) sans-serif'; d.append(x);
   document.body.append(d);
 }
+// ---------- Spotify de verdade: o MacroDroid do tablet abre o link e o Spotify já começa a tocar ----------
+const linkMacro = nome => cfg.wazeAuto ? cfg.wazeAuto.replace(/\/[^/?]*(\?.*)?$/, '/' + nome) : '';
+let spotifyEm = LS.get('as_spot', 0);
+function abrirSpotify(uri) {
+  window._yt?.pauseVideo?.(); $('#musica').classList.remove('on'); window.Midia?.parar?.(); fecharViagem();
+  fetch(linkMacro('waze') + '?link=' + encodeURIComponent(uri + ':play?u=://'), { mode: 'no-cors' }).catch(() => {});   // o "://" evita que o MacroDroid ponha http na frente
+  spotifyEm = Date.now(); LS.set('as_spot', spotifyEm);
+  if (cfg.zapVolta) setTimeout(() => fetch(cfg.zapVolta, { mode: 'no-cors' }).catch(() => {}), 9000);                    // volta a Alexa para a frente; a música continua
+}
+async function tocarSpotify(pedido) {
+  const p = String(pedido || '').trim();
+  if (!navigator.onLine || redeRuim) return tocarViagem(p);
+  if (cfg.aparelho !== 'tablet' || !cfg.wazeAuto) { mostrarAcao?.('Spotify: ' + (p || 'abrir'), p ? 'https://open.spotify.com/search/' + encodeURIComponent(p) : 'https://open.spotify.com', 'Abrir no Spotify'); return 'Deixei o botão do Spotify na tela.'; }
+  const n = normTxt(p).replace(/\b(spotify|no|na|do|da|de|uma?s?|toca|tocar|musicas?|playlists?|minhas?|meu|ai|pra|mim|som)\b/g, ' ').replace(/\s+/g, ' ').trim();
+  const v = !n ? VIAGEM[Math.floor(Math.random() * VIAGEM.length)] : n.split(' ').length <= 3 ? acharViagem(n) : null;
+  if (v) { abrirSpotify('spotify:playlist:' + v.id); return `Tocando a playlist ${v.n} no Spotify.`; }
+  try {
+    const j = await (await fetch('https://itunes.apple.com/search?country=br&media=music&entity=song&limit=1&term=' + encodeURIComponent(p.replace(/\b(no|do) spotify\b/i, '')), { signal: AbortSignal.timeout(6000) })).json(), m = j.results?.[0];
+    if (m) { const r = await pedirAoPc('sala', 'spotify_id', m.trackViewUrl, 12000), id = /ID:([A-Za-z0-9]{22})/.exec(r)?.[1]; if (id) { abrirSpotify('spotify:track:' + id); return `Tocando ${m.trackName}, de ${m.artistName}, no Spotify.`; } }
+  } catch {}
+  return `Não achei "${p}" para tocar direto. Ofereça uma das playlists dele: ${VIAGEM.map(x => x.n).join(', ')}.`;
+}
+function controlarSpotify(acao) {
+  const u = linkMacro('midia'); if (!u) return 'Não consigo controlar o Spotify por aqui.';
+  fetch(u + '?acao=' + (acao === 'parar' ? 'pausar' : acao), { mode: 'no-cors' }).catch(() => {});
+  if (acao === 'parar') { spotifyEm = 0; LS.set('as_spot', 0); } return 'Feito no Spotify.';
+}
+const spotifyAtivo = () => spotifyEm && Date.now() - spotifyEm < 6 * 3600000 && !$('#musica').classList.contains('on') && !window.Midia?.ativo?.();
 function tocarViagem(pedido) {
   const v = acharViagem(pedido); abrirViagem(v);
   return v ? `${v.n}. Toque no botão verde.` : 'Escolha a playlist na tela.';
