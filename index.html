@@ -255,7 +255,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 
 // ------------------------------------------------------------ configuração
 const PADRAO = { geminiKey: '', youtubeKey: '', palavra: 'alexa', nomeAss: 'Alexa', nome: 'senhor', cidade: 'Anápolis',
-  voz: 'Charon', sens: 0.5, modelo: 'gemini-2.5-flash-native-audio-latest', volume: 7, casa: '', trabalho: '', wazeAuto: '', celLigar: '', zapWebhook: '', carro: false, autoCarro: false, conhecimento: '', tuyaKey: '', tuyaSecret: '', tuyaRegiao: 'us', ganho: 1.5, canal: '', aparelho: 'tablet', verificarVoz: false, limiarVoz: 0.45 };
+  voz: 'Charon', sens: 0.5, modelo: 'gemini-2.5-flash-native-audio-latest', volume: 7, casa: '', trabalho: '', wazeAuto: '', celLigar: '', zapWebhook: '', zapVolta: '', carro: false, autoCarro: false, conhecimento: '', tuyaKey: '', tuyaSecret: '', tuyaRegiao: 'us', ganho: 1.5, canal: '', aparelho: 'tablet', verificarVoz: false, limiarVoz: 0.45 };
 let cfg = { ...PADRAO, ...LS.get('as_cfg', {}) };
 try {
   const m = location.hash.match(/cfg=([^&]+)/);
@@ -704,9 +704,9 @@ const FUNCOES = {
   },
   whatsapp_conta: ({ acao }) => {
     if (!cfg.zapWebhook) return 'O WhatsApp do tablet ainda não está ligado à Alexa (falta a macro do MacroDroid). Explique em uma frase.';
-    zap(acao);
-    if (acao === 'vincular') return 'Abri o WhatsApp no tablet. Diga ao usuário: no celular, WhatsApp > Configurações > Dispositivos conectados > Conectar dispositivo, e aponte para o QR na tela do tablet (com o carro parado).';
-    if (acao === 'desvincular') return 'Desconectando o WhatsApp deste tablet.';
+    if (acao === 'vincular') return 'O WhatsApp já fica aberto no tablet. Para vincular: abra o WhatsApp no tablet e, no celular, vá em WhatsApp > Dispositivos conectados > Conectar dispositivo e aponte para o QR (com o carro parado).';
+    if (acao === 'desvincular') return 'Para desconectar com segurança, faça no celular: WhatsApp > Dispositivos conectados > toque no tablet > Desconectar.';
+    zap('abrir', '', '');
     return 'WhatsApp aberto.';
   },
   listar_dispositivos_casa: async () => (await tuyaDispositivos()).map(d => d.name).join(', ') || 'Nenhum dispositivo.',
@@ -1370,9 +1370,13 @@ function numeroDe(contato) {
   return n;
 }
 // manda para a macro "AlexaZap" do MacroDroid, que mexe no WhatsApp do tablet
+// A macro abre whatsapp://send?{texto}, espera 5 s e toca no botão cuja descrição é igual a {botao} (aceita *)
+const BOTAO_ZAP = { mensagem: 'Enviar', ligar: '*de voz', video: '*de vídeo' };
 function zap(acao, numero = '', texto = '') {
-  const u = cfg.zapWebhook + (cfg.zapWebhook.includes('?') ? '&' : '?') + 'acao=' + encodeURIComponent(acao) + '&numero=' + encodeURIComponent(numero) + '&texto=' + encodeURIComponent(texto);
+  const destino = 'phone=' + numero + (texto ? '&text=' + encodeURIComponent(texto) : '');
+  const u = cfg.zapWebhook + (cfg.zapWebhook.includes('?') ? '&' : '?') + 'botao=' + encodeURIComponent(BOTAO_ZAP[acao] || 'nenhum') + '&texto=' + encodeURIComponent(destino);
   fetch(u, { mode: 'no-cors' }).catch(() => {});
+  if (acao === 'mensagem' && cfg.zapVolta) setTimeout(() => fetch(cfg.zapVolta, { mode: 'no-cors' }).catch(() => {}), 11000);   // mensagem enviada: volta para a Alexa
 }
 async function geocodificar(txt) {
   const cache = LS.get('as_geo', {}), k = normTxt(txt);
