@@ -71,6 +71,19 @@ body.painel #musica{left:18px;bottom:14px;width:210px;z-index:5;border-color:var
 #painel .pRodape b{color:#f2f4f8}
 #painel.alerta .pGau.vel{animation:pisca .5s steps(2) infinite}
 @keyframes pisca{50%{filter:drop-shadow(0 0 18px var(--pa)) brightness(1.3)}}
+@media (orientation:portrait){
+#painel{grid-template-rows:auto minmax(0,1fr) auto auto;padding:38px 14px 12px}
+#painel .pTopo{flex-wrap:wrap;gap:10px}
+#painel .pData{font-size:14px;letter-spacing:1px}
+#painel .pChips{flex-wrap:nowrap;gap:6px}
+#painel .pBtns{width:100%}#painel .pBtns button{flex:1;padding:12px 6px}
+#painel .pMeio{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:minmax(0,.62fr) minmax(0,1fr)}
+#painel .pDir{grid-column:1/-1;grid-row:2}
+#painel .pRumo{font-size:52px}#painel .pSub{letter-spacing:.5px}#painel .pCentro{gap:8px}
+#painel .pTiles{grid-template-columns:repeat(3,minmax(0,1fr))}
+#painel .pMus{grid-column:1/-1;min-height:64px;order:9}
+#painel .pRodape{padding-left:0}
+body.painel #musica{left:14px;bottom:44px}}
 @media (max-height:620px){#painel .pHora{font-size:34px}#painel .tile b{font-size:24px}#painel .pRumo{font-size:44px}}
 `;
   document.head.append(css);
