@@ -26,7 +26,7 @@ self.addEventListener('fetch', e => {
     }));
     return;
   }
-  if (url.origin !== location.origin) return;
+  if (url.origin !== location.origin || url.pathname.endsWith('/sonda.txt')) return;
   if (PESADOS.test(url.pathname)) {
     // arquivos grandes: do cache, baixa só na primeira vez
     e.respondWith(caches.open(CACHE).then(async c => {
@@ -38,10 +38,12 @@ self.addEventListener('fetch', e => {
     }));
   } else {
     // página: sempre a versão mais nova; cache só se estiver sem internet
-    e.respondWith(fetch(e.request, { cache: 'no-cache' }).then(n => {
-      const cp = n.clone();
-      caches.open(CACHE).then(c => c.put(e.request, cp));
+    // sinal ruim: espera no máximo 3 s e abre a versão guardada
+    const rede = fetch(e.request, { cache: 'no-cache' }).then(n => {
+      if (n.ok) { const cp = n.clone(); caches.open(CACHE).then(c => c.put(e.request, cp)); }
       return n;
-    }).catch(() => caches.match(e.request)));
+    });
+    const guardada = () => caches.match(e.request, { ignoreSearch: e.request.mode === 'navigate' });
+    e.respondWith(Promise.race([rede, new Promise((_, nao) => setTimeout(nao, 3000))]).catch(async () => (await guardada()) || rede));
   }
 });

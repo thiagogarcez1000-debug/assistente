@@ -588,6 +588,8 @@ const DECL = {
   controlar_dispositivo_casa: S('Liga ou desliga uma lâmpada/tomada do Smart Life/Tuya pelo nome.', { nome: str('Nome do dispositivo como está no app.'), ligar: { type: Type.BOOLEAN } }, ['nome', 'ligar']),
   controlar_pc_sala: S('Controla os computadores do usuário e a TV (app MaxPlayer, IPTV) ligada em cada um. São dois: local "sala" (PC sala / TV da sala, é o padrão) e local "quarto" (PC do quarto / TV do quarto). Use "quarto" só quando ele falar em quarto. TV: "liga a TV" / "TV da sala" = acao ligar_tv. "Coloca no canal X" / "bota na Globo" = acao tv_canal, detalhe = trecho do nome do canal como aparece na lista do MaxPlayer (prefira a versão FHD). Exemplos: Globo Goiânia = "Anhanguera Goiânia FHD"; SBT Goiás = "GO | SBT FHD"; Record Goiás = "GO | Record"; Band = "Band"; ESPN = "ESPN FHD"; SporTV = "SporTV FHD"; Premiere = "Premiere"; Globo News = "Globo News". "Desliga a TV" / "apaga a TV" = acao tv_apagar (corta a imagem só da TV; o PC continua ligado). "Liga a imagem" / "acende a TV" = tv_acender. "Fecha o MaxPlayer" / "fecha a TV" = desligar_tv. "Desliga a TV em 30 minutos" = temporizador com detalhe "tv_apagar 30"; também vale "desligar_pc 60", "xbox_desligar 45" e "desligar_tv 20" (converta horas em minutos); temporizador_cancelar cancela e temporizador_ver diz o que está marcado. "Minimiza a TV / o MaxPlayer" = minimizar_tv; "volta a TV" = restaurar_tv; "tela cheia" = tela_cheia; "tela normal" / "sai da tela cheia" = tela_normal; "minimiza tudo" = minimizar_tudo. "Liga o PC do quarto" = ligar_pc_quarto. "Desliga o PC" = desligar_pc: antes peça confirmação em voz; cancelar_desligamento desfaz. "Reinicia o PC" = reiniciar_pc (também peça confirmação). "Coloca o PC para dormir" = suspender_pc. "Fecha a janela" = fechar_janela. "Volume em 40" = volume_definir, detalhe 40. Teclas do PC = tecla, detalhe: enter, esc, espaco, tab, cima, baixo, esquerda, direita, pagina_cima, pagina_baixo, f5, f11, com quantidade opcional ("baixo 3"). O menu da própria televisão (imagem, entrada HDMI, aplicativos da TV) ainda não é controlado: diga isso se ele pedir. Se ele disser "TV aqui" ou "TV no tablet", NÃO use esta ferramenta: use tv_no_tablet. Outras ações: abrir (programa), site, pesquisar, youtube, volume_subir, volume_descer, mudo, play, proxima, anterior, bloquear, status.', { local: { type: Type.STRING, enum: ['sala', 'quarto'] }, acao: str('Uma das ações: ligar_tv, tv_canal, desligar_tv, tela_cheia, tela_normal, minimizar_tv, restaurar_tv, tv_apagar, tv_acender, temporizador, temporizador_cancelar, temporizador_ver, minimizar_tudo, ligar_pc_quarto, desligar_pc, reiniciar_pc, suspender_pc, cancelar_desligamento, fechar_janela, tecla, volume_definir, abrir, site, pesquisar, youtube, volume_subir, volume_descer, mudo, play, proxima, anterior, bloquear, status.'), detalhe: str('Nome do canal, do programa, endereço do site, o que pesquisar, ou quantos passos de volume.') }, ['acao']),
   controlar_xbox: S('Controla o Xbox do usuário. ligar; desligar (só quando ele pedir claramente); status = se está ligado e o que está aberto; botao = apertar botões do controle, detalhe com os botões em ordem separados por vírgula e quantidade opcional, ex.: "baixo 2, ok" (botões: inicio, ok, voltar, cima, baixo, esquerda, direita, menu, visualizar, x, y, lb, rb); midia = o que está tocando, detalhe: play, pausar, parar, proxima, anterior, avancar, retroceder; gravar = salvar o último minuto do jogo. "Desliga o Xbox em 30 minutos" = controlar_pc_sala com acao temporizador e detalhe "xbox_desligar 30". Abrir um jogo ou aplicativo pelo nome ainda não existe: ofereça navegar com os botões.', { acao: { type: Type.STRING, enum: ['ligar', 'desligar', 'status', 'botao', 'midia', 'gravar'] }, detalhe: str('Botões ou comando de mídia.') }, ['acao']),
+  limpar_memoria: S('Limpa o que deixa a Alexa lenta (conversa antiga acumulada, agendamentos vencidos, arquivos velhos) e reinicia a tela em segundos. Use quando ele pedir para limpar o cache, limpar a memória, ficar mais rápida ou reiniciar. Não apaga cadastros, voz, listas, contatos nem músicas. Avise em uma frase curta que volta em alguns segundos.', {}),
+  mostrar_links: S('Mostra na tela botões grandes e clicáveis. Use quando ele pedir um link, quiser comprar ou pesquisar um produto numa loja, ou ver pedidos. Ex.: "me dá o link de um carregador na Shopee" = loja shopee, buscas ["carregador turbo tipo c"]. Para comparar, chame com loja "todas". "Meus pedidos na Shopee" = tipo pedidos. Você NÃO compra nem paga: quem escolhe e finaliza é ele. Não invente preço nem endereço de produto.', { loja: { type: Type.STRING, enum: ['shopee', 'mercado_livre', 'amazon', 'magalu', 'aliexpress', 'google', 'youtube', 'maps', 'todas'] }, buscas: { type: Type.ARRAY, items: { type: Type.STRING }, description: 'Um a seis termos de busca, curtos.' }, tipo: { type: Type.STRING, enum: ['busca', 'pedidos'] } }, ['loja']),
   ver_cameras: S('Câmeras de segurança da casa do usuário (3 câmeras Hikvision gravadas no NVR do PC sala). mostrar = ver ao vivo; fechar = tirar da tela; status = se estão gravando e se há movimento agora. "Mostra as câmeras" = mostrar no tablet. "Coloca as câmeras na TV" = onde tv.', { acao: { type: Type.STRING, enum: ['mostrar', 'fechar', 'status'] }, camera: { type: Type.STRING, enum: ['todas', '1', '2', '3'] }, onde: { type: Type.STRING, enum: ['tablet', 'tv'] } }, ['acao']),
   tv_no_tablet: S('Abre a TV (app MaxPlayer) AQUI no tablet, quando ele pedir "TV aqui" ou "TV no tablet".', { canal: str('Canal pedido, se houver.') }, []),
   comandar_outro_aparelho: S('Manda um pedido para a outra Alexa do usuário (a do tablet de casa, ou a do celular) pela internet, e devolve a resposta dela. Use quando o usuário pedir algo para "a Alexa de casa", "o tablet", "a sala", ou algo que só o outro aparelho faz (tocar música lá, timer lá, luzes, falar algo lá).', { pedido: str('O pedido, em uma frase, como o usuário falaria para ela.') }, ['pedido']),
@@ -733,6 +735,8 @@ const FUNCOES = {
     return pedirAoPc(alvo, acao, detalhe, /tv|canal|tela/.test(acao) ? 60000 : 15000);
   },
   controlar_xbox: ({ acao, detalhe }) => pedirAoPc('sala', 'xbox_' + acao, detalhe, 30000),
+  limpar_memoria: () => limparMemoria(true),
+  mostrar_links: ({ loja, buscas, tipo }) => mostrarLinks(loja, buscas, tipo),
   ver_cameras: async ({ acao, camera, onde }) => {
     if (acao === 'status') return pedirAoPc('sala', 'nvr_status', '', 12000);
     if (acao === 'fechar') { const tinha = !!window._cams; fecharCameras(); return onde === 'tv' || !tinha ? pedirAoPc('sala', 'cameras_fechar', '', 12000) : 'Câmeras fechadas.'; }
@@ -1515,10 +1519,43 @@ function buscarQA(q) {
   }
   return nota >= 0.5 ? melhor.a : null;
 }
-const semInternet = () => !navigator.onLine || (!pronto && falhasRede >= 2);
+// ---------- músicas da viagem: playlists já baixadas no Spotify do aparelho ----------
+const VIAGEM = [
+  { n: 'Modão', id: '0z73QJfSa7gnPqqcgN8oVc', re: /\b(modao|modoes|raiz|moda de viola|modas?)\b/ },
+  { n: 'Sertanejo Universitário', id: '7oTiyoZCzfLV71VE5ZhuvW', re: /\buniversitario\b/ },
+  { n: 'Sertanejo Moderno', id: '29adMHLIp7mPDmjVO9Ipt1', re: /\b(moderno|atual|sertanejo)\b/ },
+  { n: 'MPB', id: '6N7t1wvssyFwCvHJWL92MH', re: /\b(mpb|m p b|popular brasileira)\b/ },
+  { n: 'Rock Nacional', id: '5P07n4kRTmelihGbsf06wT', re: /\brock\b/ },
+];
+const acharViagem = t => { const n = normTxt(t); return VIAGEM.find(v => v.re.test(n)); };
+function fecharViagem() { $('#viagem')?.remove(); }
+// o Android só deixa a página abrir outro aplicativo com um toque: por isso os botões grandes
+function abrirViagem(foco) {
+  fecharViagem();
+  const d = document.createElement('div'); d.id = 'viagem';
+  d.style.cssText = 'position:fixed;inset:0;z-index:99998;background:#0b0e12;display:grid;gap:12px;padding:16px;grid-auto-rows:1fr;grid-template-columns:' + (innerWidth > innerHeight && !foco ? '1fr 1fr' : '1fr');
+  for (const v of foco ? [foco] : VIAGEM) {
+    const a = document.createElement('a'); a.href = 'spotify:playlist:' + v.id; a.textContent = (foco ? 'Tocar ' : '') + v.n;
+    a.style.cssText = 'display:grid;place-items:center;text-align:center;border-radius:16px;background:#1db954;color:#04140a;font:700 clamp(24px,6vmin,52px) sans-serif;text-decoration:none;padding:12px';
+    a.addEventListener('click', () => setTimeout(fecharViagem, 800)); d.append(a);
+  }
+  const x = document.createElement('button'); x.textContent = foco ? 'Ver todas' : 'Voltar'; x.onclick = () => foco ? abrirViagem() : fecharViagem();
+  x.style.cssText = 'border-radius:16px;border:1px solid #445;background:#161b21;color:#fff;font:600 clamp(20px,4vmin,34px) sans-serif'; d.append(x);
+  document.body.append(d);
+}
+function tocarViagem(pedido) {
+  const v = acharViagem(pedido); abrirViagem(v);
+  return v ? `${v.n}. Toque no botão verde.` : 'Escolha a playlist na tela.';
+}
+// Wi-Fi ou 4G ligado mas sem internet de verdade: descobre em 2,5 s em vez de esperar a conexão falhar
+let redeRuim = false, sondando = null;
+const sondar = () => sondando || (sondando = fetch('sonda.txt?' + Date.now(), { method: 'HEAD', cache: 'no-store', signal: AbortSignal.timeout(2500) }).then(r => { redeRuim = !r.ok; }, () => { redeRuim = true; }).finally(() => { sondando = null; }));
+window.addEventListener('offline', () => { redeRuim = true; if (estado !== 'ativo') estadoTexto(`Diga "${nomePalavra()}" · sem internet`); });
+window.addEventListener('online', () => { sondar(); });
+const semInternet = () => !navigator.onLine || (!pronto && (redeRuim || falhasRede >= 1));
 async function ouvirOffline() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) { falarLocal('Estou sem internet e este aparelho não entende voz sem internet. Posso tocar suas músicas se você tocar na tela.'); return; }
+  if (!SR) { abrirViagem(); falarLocal('Estou sem internet. Escolha a música na tela.'); return; }
   bip([660, 990], .09, .18); estadoTexto('Sem internet · pode falar'); abaixarMusica(true);
   try { window._mic?.stream.getTracks().forEach(t => t.stop()); } catch {}
   const texto = await new Promise(ok => {
@@ -1527,11 +1564,11 @@ async function ouvirOffline() {
     r.onresult = e => { feito = true; ok(e.results[0][0].transcript); };
     r.onerror = () => { if (!feito) { feito = true; ok(''); } }; r.onend = () => { if (!feito) { feito = true; ok(''); } };
     try { r.start(); } catch { ok(''); }
-    setTimeout(() => { try { r.stop(); } catch {} }, 8000);
+    setTimeout(() => { try { r.stop(); } catch {} }, 6000);
   });
   try { await reiniciarMicrofone(); } catch {}
   novaLegenda = true; if (texto) legenda(texto, 'eu');
-  const resp = texto ? await comandoOffline(texto).catch(e => e.message || 'Não consegui.') : 'Não entendi. Sem internet eu entendo pouca coisa.';
+  const resp = texto ? await comandoOffline(texto).catch(e => e.message || 'Não consegui.') : (abrirViagem(), 'Não entendi. Escolha na tela.');
   legenda(' ' + resp, 'ele'); falarLocal(resp);
   estadoTexto(`Diga "${nomePalavra()}" · sem internet`);
 }
@@ -1545,6 +1582,9 @@ async function comandoOffline(t) {
   if (/\b(continua|volta a tocar|despausa)\b/.test(n)) return F.controlar_musica({ acao: 'continuar' });
   if (/\b(aumenta|sobe|mais alto)\b/.test(n)) return F.ajustar_volume({ acao: 'aumentar' });
   if (/\b(abaixa|diminui|mais baixo)\b/.test(n)) return F.ajustar_volume({ acao: 'diminuir' });
+  if (/\b(musicas? da viagem|minhas playlists|spotify)\b/.test(n)) return tocarViagem('');
+  if ((m = n.match(/\b(toca|tocar|coloca|bota|poe)\b(.*)/)) && (acharViagem(m[2]) || !Object.keys(window.Midia.generos()).length)) return tocarViagem(m[2]);
+  if (acharViagem(n) && n.split(' ').length <= 3) return tocarViagem(n);
   if ((m = n.match(/\b(toca|tocar|coloca|bota|poe)\b(.*)/))) return window.Midia.tocarLocal(m[2].replace(/\b(radio)\b/g, ''));
   if ((m = n.match(/\b(me leva|leva eu|ir para|ir pra|vamos para|vamos pra|rota para|rota pra|navega para|navegar para)\b(.*)/))) return navegarPainel(m[2].replace(/^\s*(a|o|ao|na|no|pra|para)\s+/, '').trim() || 'casa');
   if (/\b(pare|parar|chega|silencio|desliga a musica)\b/.test(n) || n === 'para') return F.parar();
@@ -1559,6 +1599,62 @@ async function comandoOffline(t) {
   const r = buscarQA(t); if (r) return r;
   return 'Estou sem internet agora. Isso eu ainda não sei responder sozinha; quando a internet voltar eu respondo.';
 }
+
+// ---------- links clicáveis (compras e pesquisas) ----------
+const LOJAS = {
+  shopee: { n: 'Shopee', cor: '#ee4d2d', b: q => 'https://shopee.com.br/search?keyword=' + q, p: 'https://shopee.com.br/user/purchase/' },
+  mercado_livre: { n: 'Mercado Livre', cor: '#ffe600', b: q => 'https://www.mercadolivre.com.br/jm/search?as_word=' + q, p: 'https://myaccount.mercadolivre.com.br/my_purchases/list' },
+  amazon: { n: 'Amazon', cor: '#ff9900', b: q => 'https://www.amazon.com.br/s?k=' + q, p: 'https://www.amazon.com.br/gp/your-account/order-history' },
+  magalu: { n: 'Magalu', cor: '#4aa3ff', b: q => 'https://www.magazineluiza.com.br/busca/' + q + '/' },
+  aliexpress: { n: 'AliExpress', cor: '#ff6a4d', b: q => 'https://pt.aliexpress.com/wholesale?SearchText=' + q, p: 'https://www.aliexpress.com/p/order/index.html' },
+  google: { n: 'Google', cor: '#9ecbff', b: q => 'https://www.google.com/search?q=' + q },
+  youtube: { n: 'YouTube', cor: '#ff7b7b', b: q => 'https://www.youtube.com/results?search_query=' + q },
+  maps: { n: 'Google Maps', cor: '#7fdc9a', b: q => 'https://www.google.com/maps/search/?api=1&query=' + q },
+};
+let linksTimer = null;
+function fecharLinks() { clearTimeout(linksTimer); $('#links')?.remove(); }
+function mostrarLinks(loja, buscas, tipo) {
+  if (!navigator.onLine) return 'Sem internet os links não abrem agora.';
+  const pedidos = tipo === 'pedidos', ks = loja === 'todas' ? (pedidos ? ['shopee', 'mercado_livre', 'amazon'] : ['shopee', 'mercado_livre', 'amazon', 'magalu']) : [LOJAS[loja] ? loja : 'google'];
+  const qs = (Array.isArray(buscas) ? buscas : [buscas]).map(x => String(x || '').trim().slice(0, 80)).filter(Boolean).slice(0, loja === 'todas' ? 2 : 6);
+  const itens = [];
+  if (pedidos) { for (const k of ks) if (LOJAS[k].p) itens.push({ l: LOJAS[k], t: 'Meus pedidos', u: LOJAS[k].p }); }
+  else for (const q of qs) for (const k of ks) itens.push({ l: LOJAS[k], t: q, u: LOJAS[k].b(encodeURIComponent(q)) });
+  if (!itens.length) return 'Falta dizer o que procurar.';
+  fecharLinks();
+  const d = document.createElement('div'); d.id = 'links'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Links');
+  d.style.cssText = 'position:fixed;inset:0;z-index:99997;background:#0b0e12f5;overflow:auto;display:grid;gap:12px;padding:16px;align-content:center;grid-template-columns:' + (innerWidth > 700 && itens.length > 1 ? '1fr 1fr' : '1fr');
+  for (const i of itens) {
+    const a = document.createElement('a'); a.href = i.u; a.target = '_blank'; a.rel = 'noopener';
+    a.style.cssText = `display:block;min-height:88px;padding:16px 18px;border-radius:14px;background:#161b21;border-left:8px solid ${i.l.cor};color:#fff;text-decoration:none;font:700 clamp(19px,3.4vmin,28px) sans-serif;overflow-wrap:anywhere`;
+    const s = document.createElement('small'); s.textContent = i.l.n + ' · toque para abrir'; s.style.cssText = 'display:block;margin-top:6px;font:500 16px sans-serif;color:#aab8c4'; a.append(i.t, s); d.append(a);
+  }
+  const x = document.createElement('button'); x.textContent = 'Fechar'; x.onclick = fecharLinks; x.style.cssText = 'grid-column:1/-1;min-height:64px;border-radius:14px;border:1px solid #445;background:#222a33;color:#fff;font:600 20px sans-serif'; d.append(x);
+  document.body.append(d); linksTimer = setTimeout(fecharLinks, 5 * 60000);
+  return `${itens.length} link(s) na tela: ${itens.map(i => i.t + ' na ' + i.l.n).join('; ')}. Diga em uma frase curta que é só tocar.`;
+}
+// ---------- limpeza: todo dia de madrugada, ou quando ele pedir ----------
+async function limparMemoria(pedida) {
+  LS.set('as_limpeza', new Date().toDateString());
+  LS.set('as_handle', null); resumeHandle = null;                      // conversa antiga acumulada
+  const antes = agenda.length; agenda = agenda.filter(a => a.quando > Date.now() - 3600000); if (agenda.length !== antes) salvarAgenda();
+  let velhos = 0;
+  try {                                                               // cópias antigas e repetidas da página (mapas, modelos e músicas ficam)
+    const c = await caches.open('assistente-v7');
+    for (const r of await c.keys()) if (new URL(r.url).search) { await c.delete(r); velhos++; }
+  } catch {}
+  if (!navigator.onLine) return 'Limpei o que dava. Sem internet eu não reinicio a tela, para não arriscar.';
+  setTimeout(() => {
+    try { fecharCameras(); fecharLinks(); window._wwWorker?.terminate(); window._mic?.stream.getTracks().forEach(t => t.stop()); window._mic?.ctx.close(); } catch {}
+    location.replace('vazio.html');                                   // sai da página para soltar a memória e volta em 4 s
+  }, pedida ? 5000 : 500);
+  return 'Limpeza feita. A tela reinicia sozinha e volta em uns 15 segundos.';
+}
+setInterval(() => {
+  const h = new Date().getHours(), feita = LS.get('as_limpeza', ''); if (h !== 4 || feita === new Date().toDateString() || !iniciado || estado === 'ativo' || !navigator.onLine || cfg.carro) return;
+  if (alarmeTocando() || agenda.some(a => Math.abs(a.quando - Date.now()) < 15 * 60000) || window.Midia?.ativo?.()) return;
+  limparMemoria(false);
+}, 60000);
 
 let rotaTimer = null;
 function abrirRota(destino, app) {
