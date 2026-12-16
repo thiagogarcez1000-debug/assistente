@@ -1617,12 +1617,14 @@ function abrirViagem(foco) {
 }
 // ---------- Spotify de verdade: o MacroDroid do tablet abre o link e o Spotify já começa a tocar ----------
 const linkMacro = nome => cfg.wazeAuto ? cfg.wazeAuto.replace(/\/[^/?]*(\?.*)?$/, '/' + nome) : '';
-let spotifyEm = LS.get('as_spot', 0);
+let spotifyEm = LS.get('as_spot', 0), spotPausado = false;
 function abrirSpotify(uri) {
   window._yt?.pauseVideo?.(); $('#musica').classList.remove('on'); window.Midia?.parar?.(); fecharViagem();
   fetch(linkMacro('waze') + '?link=' + encodeURIComponent(uri + ':play?u=://'), { mode: 'no-cors' }).catch(() => {});   // o "://" evita que o MacroDroid ponha http na frente
-  spotifyEm = Date.now(); LS.set('as_spot', spotifyEm);
-  if (cfg.zapVolta) setTimeout(() => fetch(cfg.zapVolta, { mode: 'no-cors' }).catch(() => {}), 18000);                   // o Spotify leva uns 13 s para começar; depois volta a Alexa para a frente; a música continua
+  spotifyEm = Date.now(); LS.set('as_spot', spotifyEm); spotPausado = false;
+  if (!cfg.zapVolta) return; const este = spotifyEm;                  // o Spotify leva uns 13 s para começar; depois a Alexa volta para a frente
+  setTimeout(() => { if (spotifyEm === este) fetch(cfg.zapVolta, { mode: 'no-cors' }).catch(() => {}); }, 18000);
+  setTimeout(() => { if (spotifyEm === este && !spotPausado) fetch(linkMacro('midia') + '?acao=tocar', { mode: 'no-cors' }).catch(() => {}); }, 22000);   // ao voltar, o Android às vezes pausa a música
 }
 async function tocarSpotify(pedido) {
   const p = String(pedido || '').trim();
@@ -1641,6 +1643,7 @@ async function tocarSpotify(pedido) {
 function controlarSpotify(acao) {
   const u = linkMacro('midia'); if (!u) return 'Não consigo controlar o Spotify por aqui.';
   fetch(u + '?acao=' + (acao === 'parar' ? 'pausar' : acao), { mode: 'no-cors' }).catch(() => {});
+  spotPausado = /parar|pausar/.test(acao);
   if (acao === 'parar') { spotifyEm = 0; LS.set('as_spot', 0); } return 'Feito no Spotify.';
 }
 const spotifyAtivo = () => spotifyEm && Date.now() - spotifyEm < 6 * 3600000 && !$('#musica').classList.contains('on') && !window.Midia?.ativo?.();
