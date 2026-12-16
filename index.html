@@ -770,6 +770,7 @@ Quando o usuário agradecer ou encerrar ("obrigado", "só isso", "valeu", "pode 
 // ------------------------------------------------------------ conexão com o Gemini (sempre aquecida)
 let ai = null, session = null, pronto = false, conectando = false, iniciado = false;
 let resumeHandle = LS.get('as_handle', null);
+let pendente = null;   // último pedido ainda sem resposta: { txt } ou { audio: [], fim }
 let nivel = LS.get('as_nivel', 0);   // 0 = tudo; 1 = sem pesquisa; 2 = sem ajustes extras; 3 = mínimo
 let filaEnvio = [], falhasRede = 0;
 
@@ -830,6 +831,8 @@ function aoFechar(e, abriuOk, s) {
     setTimeout(conectar, 1000 * falhasRede); return;
   }
   if (abriuOk) falhasRede = 0;
+  // conversa guardada ficou inválida: descarta e refaz o último pedido numa conversa nova (senão ela ficaria muda para sempre)
+  if (e?.code === 1007 || /invalid argument/i.test(motivo)) { resumeHandle = null; LS.set('as_handle', null); if (pendente) { if (pendente.re) pendente = null; else pendente.re = true; } }
   if (/session not found/i.test(motivo) && resumeHandle) { resumeHandle = null; LS.set('as_handle', null); }
   if (!abriuOk) {
     if (resumeHandle) { resumeHandle = null; LS.set('as_handle', null); }      // handle velho
@@ -870,6 +873,7 @@ function ouvirCanal() {
     if (m.tipo === 'cmd') {
       if (!pronto || !session) { publicar({ tipo: 'resp', id: m.id, texto: 'A Alexa daqui ainda está conectando.' }); return; }
       rejeitado = false; remotoAtual = { id: m.id, txt: '' }; ultimaAtividade = Date.now(); novaLegenda = true; legenda('(pelo celular) ' + m.texto, 'eu');
+      pendente = { txt: '[Pedido feito pelo usuário a distância, pelo celular] ' + m.texto };
       try { session.sendClientContent({ turns: [{ role: 'user', parts: [{ text: '[Pedido feito pelo usuário a distância, pelo celular] ' + m.texto }] }], turnComplete: true }); } catch {}
     }
   };
@@ -877,11 +881,22 @@ function ouvirCanal() {
 setTimeout(ouvirCanal, 1500);
 
 function aoMensagem(m, s) {
+  if (m.toolCall || m.serverContent?.modelTurn || m.serverContent?.turnComplete) pendente = null;   // respondeu
   if (m.setupComplete) {
     pronto = true; conectando = false;
     setConexao('conectado' + (nivel ? '' : ' · com pesquisa Google'), 'ok');
-    const fila = filaEnvio; filaEnvio = [];
-    for (const f of fila) { if (f instanceof Int16Array) enviarAudio(f); else try { s.sendRealtimeInput(f); } catch {} }
+    const aoPronto = () => {
+      if (!session) { if (pronto) setTimeout(aoPronto, 20); return; }      // a resposta chega antes de connect() terminar
+      const s = session;
+      if (pendente?.re) {
+        filaEnvio = []; marca('refez_pedido');
+        if (pendente.txt) try { s.sendClientContent({ turns: [{ role: 'user', parts: [{ text: pendente.txt }] }], turnComplete: true }); } catch {}
+        else { try { s.sendRealtimeInput({ activityStart: {} }); for (const f of pendente.audio) s.sendRealtimeInput({ audio: { data: b64(f), mimeType: 'audio/pcm;rate=16000' } }); if (pendente.fim) s.sendRealtimeInput({ activityEnd: {} }); } catch {} }
+      }
+      const fila = filaEnvio; filaEnvio = [];
+      for (const f of fila) { if (f instanceof Int16Array) enviarAudio(f); else try { s.sendRealtimeInput(f); } catch {} }
+    };
+    aoPronto();
   }
   if (m.sessionResumptionUpdate?.resumable && m.sessionResumptionUpdate.newHandle) {
     resumeHandle = m.sessionResumptionUpdate.newHandle; LS.set('as_handle', resumeHandle);
@@ -927,7 +942,7 @@ async function executarFerramentas(chamadas, s) {
 
 function aviso(texto) {
   const msg = `[AVISO DO SISTEMA] ${texto}`;
-  if (pronto && session) { try { session.sendClientContent({ turns: [{ role: 'user', parts: [{ text: msg }] }], turnComplete: true }); return; } catch {} }
+  if (pronto && session) { pendente = { txt: msg }; try { session.sendClientContent({ turns: [{ role: 'user', parts: [{ text: msg }] }], turnComplete: true }); return; } catch {} }
   try { const u = new SpeechSynthesisUtterance(texto.replace(/\[.*?\]/g, '')); u.lang = 'pt-BR'; speechSynthesis.speak(u); } catch {}
 }
 
@@ -950,6 +965,7 @@ function enviarCtl(obj) {
   try { session.sendRealtimeInput(obj); } catch {}
 }
 function enviarAudio(f) {
+  if (pendente?.audio && !pendente.fim && pendente.audio.length < 220) pendente.audio.push(f);
   if (!pronto || !session) { filaEnvio.push(f); if (filaEnvio.length > 120) filaEnvio.shift(); return; }
   try { session.sendRealtimeInput({ audio: { data: b64(f), mimeType: 'audio/pcm;rate=16000' } }); } catch {}
 }
@@ -1064,7 +1080,7 @@ async function conferirVoz(espera) {
 }
 function vozRecusada(seq) {
   if (seq !== seqVoz) return;
-  marca('voz_recusada'); rejeitado = true; pararFala();
+  marca('voz_recusada'); rejeitado = true; pendente = null; pararFala();
   turnoVoz = null;
   if (turnoAberto) { turnoAberto = false; }
   enviarCtl({ activityEnd: {} });                                       // encerra o trecho no servidor; a resposta é ignorada
@@ -1093,6 +1109,7 @@ function abrirTurno(pre, temVoz) {
   if (turnoAberto) return;
   turnoAberto = true; turnoSeguido = false; teveResposta = false; turnoT0 = performance.now(); vozTeve = false; vozUlt = 0; preTeveVoz = !!temVoz;
   ultimaAtividade = Date.now(); __respondeu = false;
+  pendente = { audio: [] };
   enviarCtl({ activityStart: {} });
   for (const f of pre) enviarAudio(f);
   marca('abriu');
@@ -1101,6 +1118,7 @@ function abrirTurno(pre, temVoz) {
 function fecharTurno(motivo) {
   if (!turnoAberto) return;
   turnoAberto = false; ultimaAtividade = Date.now();
+  if (motivo === 'vazio' || motivo === 'desativou') pendente = null; else if (pendente?.audio) pendente.fim = true;
   const pv = turnoVoz; turnoVoz = null; const seq = seqVoz;
   if (pv) pv.then(ok => { if (ok && seq === seqVoz) { rejeitado = false; enviarCtl({ activityEnd: {} }); } });
   else { rejeitado = false; enviarCtl({ activityEnd: {} }); }
@@ -1319,6 +1337,7 @@ $('#escrever').onsubmit = ev => {
   novaLegenda = true; legenda(t, 'eu');
   if (!pronto || !session) { estadoTexto('Conectando… tente de novo'); return; }
   ultimaAtividade = Date.now(); inicioTurno('texto');
+  pendente = { txt: t };
   try { session.sendClientContent({ turns: [{ role: 'user', parts: [{ text: t }] }], turnComplete: true }); } catch (e) { console.warn(e); }
 };
 
