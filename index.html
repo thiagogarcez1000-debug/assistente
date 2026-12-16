@@ -1622,7 +1622,7 @@ function abrirSpotify(uri) {
   window._yt?.pauseVideo?.(); $('#musica').classList.remove('on'); window.Midia?.parar?.(); fecharViagem();
   fetch(linkMacro('waze') + '?link=' + encodeURIComponent(uri + ':play?u=://'), { mode: 'no-cors' }).catch(() => {});   // o "://" evita que o MacroDroid ponha http na frente
   spotifyEm = Date.now(); LS.set('as_spot', spotifyEm);
-  if (cfg.zapVolta) setTimeout(() => fetch(cfg.zapVolta, { mode: 'no-cors' }).catch(() => {}), 9000);                    // volta a Alexa para a frente; a música continua
+  if (cfg.zapVolta) setTimeout(() => fetch(cfg.zapVolta, { mode: 'no-cors' }).catch(() => {}), 18000);                   // o Spotify leva uns 13 s para começar; depois volta a Alexa para a frente; a música continua
 }
 async function tocarSpotify(pedido) {
   const p = String(pedido || '').trim();
