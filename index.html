@@ -782,6 +782,7 @@ Quando o usuário agradecer ou encerrar ("obrigado", "só isso", "valeu", "pode 
 let ai = null, session = null, pronto = false, conectando = false, iniciado = false;
 let resumeHandle = LS.get('as_handle', null);
 let pendente = null;   // último pedido ainda sem resposta: { txt } ou { audio: [], fim }
+if (LS.get('as_nivel_dia', '') !== new Date().toDateString()) { LS.set('as_nivel', 0); LS.set('as_nivel_dia', new Date().toDateString()); }   // todo dia volta a tentar o modo completo
 let nivel = LS.get('as_nivel', 0);   // 0 = tudo; 1 = sem pesquisa; 2 = sem ajustes extras; 3 = mínimo
 let filaEnvio = [], falhasRede = 0;
 
@@ -840,6 +841,9 @@ function aoFechar(e, abriuOk, s) {
     falhasRede = Math.min(falhasRede + 1, 6);
     setConexao('sem internet? tentando de novo…', 'erro');
     setTimeout(conectar, 1000 * falhasRede); return;
+  }
+  if (!abriuOk && (e?.code === 1011 || e?.code === 1012 || e?.code === 1013 || /unavailable|overload|internal|deadline|quota|exhausted|cancelled/i.test(motivo))) {   // Google fora do ar por instantes: não é recurso recusado, só tenta de novo
+    falhasRede = Math.min(falhasRede + 1, 6); setConexao('Google ocupado, tentando de novo…', 'erro'); setTimeout(conectar, 1500 * falhasRede); return;
   }
   if (abriuOk) falhasRede = 0;
   // conversa guardada ficou inválida: descarta e refaz o último pedido numa conversa nova (senão ela ficaria muda para sempre)
