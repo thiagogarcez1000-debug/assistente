@@ -21,6 +21,7 @@ self.onmessage = async e => {
     catch (err) { self.postMessage({ tipo: 'erro', msg: String(err && err.message || err) }); }
     return;
   }
+  if (m.tipo === 'reset') { try { det?.reset(); } catch {} return; }
   if (m.tipo === 'voz_init') { try { await conferir(new Float32Array(25600).fill(1)); } catch {} return; }
   if (m.tipo === 'emb') {
     try { const v = await conferir(Float32Array.from(new Int16Array(m.buf))); self.postMessage({ tipo: 'emb', id: m.id, emb: v }, [v.buffer]); }

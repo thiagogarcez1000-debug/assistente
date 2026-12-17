@@ -1098,9 +1098,10 @@ function aoQuadro(f) {
   }
   if (detector) detector.push(f);
 }
-let sos = [], ultSos = 0, quase = [], quaseUlt = 0;
+let scJan = 0; let sos = [], ultSos = 0, quase = [], quaseUlt = 0;
 function aoScore(score) {
   const D = window.__dbg; if (D) { D.scores++; D.scoreMax = Math.max(D.scoreMax, +score.toFixed(3)); }
+  scJan = Math.max(scJan, score);
   // com música tocando a voz fica abafada: aceita um "Alexa" um pouco mais fraco
   let tocando = false; try { tocando = ytPlayer?.getPlayerState?.() === 1 || !!window.Midia?.ativo() || spotifyAtivo(); } catch {}
   const lim = tocando ? limiar() * 0.6 : limiar();
@@ -1967,6 +1968,18 @@ function vigiar() {
   // não voltou depois de várias tentativas: reabre a página (nunca no meio de uma gravação)
   if (surda && vig.falhas >= 4 && !window.Socorro?.gravando && ag - LS.get('as_reabriu', 0) > 300000) { LS.set('as_reabriu', ag); location.replace('./'); }
 }
+// 17/12: medido no tablet: depois de horas ligado o detector "emburra" (ouvia a voz dele mas dava nota zero).
+// 1) limpa a memória do detector a cada 4 min parado; 2) se ele falou alto 3 vezes em 90 s e o detector nem se mexeu, reinicia o detector inteiro.
+const emb = { ultReset: Date.now(), altos: [], ultAlto: 0 };
+setInterval(() => {
+  if (!iniciado || !detector || estado === 'ativo' || falando() || religandoDet) return;
+  const ag = Date.now(), niv = window.__dbg?.nivel || 0;
+  if (niv > 0.06 && ag - emb.ultAlto > 1500) { emb.ultAlto = ag; if (!emb.altos.length) scJan = 0; emb.altos.push(ag); }
+  emb.altos = emb.altos.filter(t => ag - t < 90000);
+  if (emb.altos.length >= 3 && scJan < 0.03) { emb.altos = []; console.log('detector emburrado: reiniciando'); if (window.__dbg) window.__dbg.emburrou = (window.__dbg.emburrou || 0) + 1; religarDetector(); return; }
+  if (emb.altos.length >= 3) { emb.altos = []; scJan = 0; }
+  if (ag - emb.ultReset > 240000 && niv < 0.02) { emb.ultReset = ag; window._wwWorker?.postMessage({ tipo: 'reset' }); }
+}, 500);
 luz.onclick = () => { vig.mic = vig.det = 0; reiniciarMicrofone(); if (detector) religarDetector(); if (!pronto) conectar(); };
 setInterval(vigiar, 1000);
 
