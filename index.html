@@ -1933,6 +1933,31 @@ async function reiniciarMicrofone() {
   reiniciandoMic = false;
 }
 
+// vigia: se o som ou o detector da palavra travar, religa sozinho; a luz embaixo do GRAVAR mostra se ela está ouvindo
+const luz = document.createElement('button'); luz.id = 'saude'; luz.setAttribute('aria-label', 'Estado da escuta');
+luz.style.cssText = 'position:fixed;right:10px;top:calc(50% + 50px);z-index:99996;width:84px;min-height:34px;border:0;border-radius:10px;color:#fff;font:700 13px/1.1 sans-serif;padding:5px 2px;display:none';
+document.body.append(luz);
+const vig = { n: -1, sc: -1, tN: 0, tSc: 0, det: 0, mic: 0, falhas: 0 };
+let religandoDet = false;
+async function religarDetector() { if (religandoDet) return; religandoDet = true; console.log('religando o detector'); try { await Promise.race([carregarPalavra(), new Promise((_, n) => setTimeout(() => n(new Error('tempo')), 25000))]); } catch (e) { console.warn('detector', e); } religandoDet = false; vig.tSc = Date.now(); }
+function vigiar() {
+  if (!iniciado) { luz.style.display = 'none'; return; }
+  const D = window.__dbg || {}, ag = Date.now(); luz.style.display = 'block';
+  if (document.hidden || reiniciandoMic || cadastroVoz) { vig.tN = vig.tSc = ag; return; }
+  if (D.n !== vig.n) { vig.n = D.n; vig.tN = ag; } if (D.scores !== vig.sc) { vig.sc = D.scores; vig.tSc = ag; }
+  const semSom = ag - vig.tN > 5000, semDet = ag - vig.tSc > 9000;
+  if (semSom) { if (ag - vig.mic > 12000) { vig.mic = ag; vig.falhas++; reiniciarMicrofone(); } }
+  else if (semDet && detector && ag - vig.det > 30000) { vig.det = ag; vig.falhas++; religarDetector(); }
+  else if (!semDet) vig.falhas = 0;
+  const surda = semSom || semDet;
+  luz.style.background = surda ? '#b50f0f' : pronto ? '#12713a' : '#8a5a00';
+  luz.textContent = surda ? 'SEM OUVIR' : pronto ? 'OUVINDO' : 'SEM INTERNET';
+  // não voltou depois de várias tentativas: reabre a página (nunca no meio de uma gravação)
+  if (surda && vig.falhas >= 4 && !window.Socorro?.gravando && ag - LS.get('as_reabriu', 0) > 300000) { LS.set('as_reabriu', ag); location.replace('./'); }
+}
+luz.onclick = () => { vig.mic = vig.det = 0; reiniciarMicrofone(); if (detector) religarDetector(); if (!pronto) conectar(); };
+setInterval(vigiar, 1000);
+
 // ------------------------------------------------------------ orbe animado
 const cv = $('#orbe'), g2 = cv.getContext('2d');
 let fase = 0, nivelSuave = 0;
