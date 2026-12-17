@@ -1,1 +1,10 @@
-<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Alexa (aba antiga)</title><body style="margin:0;height:100vh;display:grid;place-items:center;background:#0b0e12"><a href="./" style="color:#9ecbff;font:600 22px sans-serif">A Alexa está aberta em outra janela. Toque para usar aqui.</a></body></html>
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Alexa (aba antiga)</title><body style="margin:0;height:100vh;display:grid;place-items:center;background:#0b0e12"><a href="./" style="color:#9ecbff;font:600 22px sans-serif">A Alexa está aberta em outra janela. Toque para usar aqui.</a>
+<script>
+// se esta é a janela que está na frente, ou se não sobrou nenhuma Alexa ligada, volta a ser a Alexa sozinha
+let visto = 0;
+setInterval(async () => {
+  const q = await navigator.locks.query().catch(() => null), viva = q && q.held.some(l => l.name === 'alexa-unica');
+  visto = document.hidden ? 0 : visto + 1;
+  if (!document.hidden && (!viva || visto >= 4)) location.replace('./');
+}, 1000);
+</script></body></html>

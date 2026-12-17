@@ -524,5 +524,5 @@ body.painel #musica{left:14px;bottom:44px}}
     if (a === 'conectar_obd') { if (OBD.ligado) return 'O OBD já está conectado.'; obdReconectar(); return 'Tentando reconectar o OBD salvo. Se for a primeira vez, o usuário precisa tocar no botão OBD do painel com o carro parado.'; }
     return status();
   }
-  window.Painel = { _teste(o) { Object.assign(D, o); }, navegar, cancelarRota, get rota() { return rota; }, abrir, fechar, comando, status, get aberto() { return aberto; } };
+  window.Painel = { dados: () => ({ kmh: D.obdVel ?? D.kmh, rumo: D.rumo, lat: ultPos?.lat, lon: ultPos?.lon }), _teste(o) { Object.assign(D, o); }, navegar, cancelarRota, get rota() { return rota; }, abrir, fechar, comando, status, get aberto() { return aberto; } };
 })();

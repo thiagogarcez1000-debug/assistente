@@ -244,6 +244,7 @@ input:focus,select:focus{outline:2px solid var(--ciano);border-color:transparent
 
 <script src="midia.js"></script>
 <script src="painel.js"></script>
+<script src="socorro.js"></script>
 <script type="module">
 import { GoogleGenAI, Modality, Type, StartSensitivity, EndSensitivity } from './genai.mjs';
 {
@@ -574,6 +575,7 @@ const DECL = {
   listar_locais: S('Lista os locais salvos.'),
   apagar_local: S('Apaga um local salvo.', { nome: str('Nome do local.') }, ['nome']),
   onde_estou: S('Diz a rua, o bairro e a cidade onde ele está AGORA, pelo GPS. Use sempre que perguntar "que rua é essa", "em que rua eu estou", "que bairro é esse", "onde eu estou". Chame de novo a cada pergunta, porque ele anda.'),
+  gravar_ocorrencia: S('EMERGÊNCIA E PROVA: filma com a câmera de trás do tablet, com som, hora e local. Use NA HORA, sem perguntar nada, quando ele disser "grava", "grava o cenário", "grava a cena", "grava isso", "grava a conversa", "grava a negociação", "filma", "bateram no meu carro", "bati", "acidente". acao: gravar, parar ("para de gravar") ou ver ("mostra as gravações"). Funciona sem internet. Depois confirme em no máximo quatro palavras.', { acao: { type: Type.STRING, enum: ['gravar', 'parar', 'ver'] } }, ['acao']),
   olhar_camera: S('Usa a câmera do tablet para ver algo e responder (o que é isso, ler um texto, um rótulo, um erro numa tela, um equipamento).', { pergunta: str('O que o usuário quer saber sobre o que a câmera mostra.'), camera: str('traseira (padrão) ou frontal') }, ['pergunta']),
   lembrar: S('Guarda uma informação para sempre ("lembra que", "anota que"). Use as palavras do usuário.', { fato: str('A informação.') }, ['fato']),
   consultar_memoria: S('Lê as anotações guardadas (todas ou com uma palavra).', { busca: str('Palavra para filtrar; vazio = todas.') }),
@@ -679,6 +681,7 @@ const FUNCOES = {
     if (!r) return `Não consegui o nome da rua agora${navigator.onLine ? '' : ' (sem internet, e ele ainda não passou por aqui com a Alexa ligada)'}. Posição ${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}.`;
     return `${r.rua}${r.bairro ? ', ' + r.bairro : ''}${r.cidade ? ', ' + r.cidade : ''}.${p.acc > 60 ? ` O GPS está impreciso agora (${Math.round(p.acc)} m), pode ser uma rua vizinha.` : ''} Responda só com a rua e o bairro.`;
   },
+  gravar_ocorrencia: async ({ acao }) => acao === 'parar' ? window.Socorro.parar() : acao === 'ver' ? `${await window.Socorro.abrirLista()} gravação(ões) na tela.` : window.Socorro.gravar('pedido por voz'),
   olhar_camera: ({ pergunta, camera }) => olharCamera(pergunta, camera),
   lembrar: ({ fato }) => { const m = LS.get('as_memoria', []); m.push({ q: new Date().toLocaleString('pt-BR'), t: fato }); LS.set('as_memoria', m); return `Guardado (${m.length} anotações).`; },
   consultar_memoria: ({ busca }) => { let m = LS.get('as_memoria', []); if (busca) m = m.filter(x => x.t.toLowerCase().includes(String(busca).toLowerCase())); return m.slice(-40).map(x => `[${x.q}] ${x.t}`).join('; ') || 'Nenhuma anotação encontrada.'; },
@@ -776,6 +779,7 @@ Use as ferramentas sempre que fizer sentido: timers, alarmes, lembretes (calcule
 Para notícias, placares, preços e fatos atuais, use a pesquisa do Google se estiver disponível; se não estiver, diga com honestidade que não consegue ver notícias agora.
 Você também conversa, explica, faz contas, conversões, traduções, receitas, piadas e curiosidades, como uma Alexa muito mais esperta.
 Rotina "bom dia": diga a hora, o tempo de hoje, o que há marcado na agenda e, se puder pesquisar, uma manchete. Rotina "boa noite": deseje boa noite, ligue o modo noturno e diga o primeiro alarme de amanhã, se houver.
+EMERGÊNCIA: "grava", "filma", batida ou acidente -> gravar_ocorrencia imediatamente, antes de qualquer palavra.
 ${cfg.carro ? 'MODO CARRO LIGADO: o usuário está dirigindo. Responda com no máximo uma frase curta, nunca peça para ele ler ou tocar na tela, avise sobre segurança se ele pedir algo perigoso ao volante. Para rotas use navegar (casa e trabalho já estão salvos). Para "me leva para..." use navegar (padrão: mapa no canto do painel com voz; Waze só se ele pedir o Waze pelo nome). "Ampliar a tela/mapa" = painel_carro ampliar; "voltar à tela normal" = painel_carro tela_normal (também traz a Alexa de volta se o Waze estiver na frente). Rádio: tocar_radio. Sem internet ou "minhas músicas": minhas_musicas. Ligações: pelo WhatsApp do tablet use ligar_whatsapp (voz ou vídeo); pelo telefone/chip use fazer_ligacao. Se ele disser só "liga para Fulano" e o WhatsApp estiver ligado, use ligar_whatsapp. Mensagens: mandar_whatsapp. Vincular/desconectar WhatsApp: whatsapp_conta. O painel de instrumentos está na tela: para velocidade, viagem, média, rotação, combustível etc. use painel_carro com acao status; para mudar tema, zerar viagem ou alerta de velocidade use painel_carro.\n' : ''}Para rotas e "me leva para..." use navegar.
 ESPECIALIDADE: você também é especialista sênior em TI, redes e infraestrutura (Windows, AD, DNS, DHCP, TCP/IP, VLANs, MikroTik, UniFi/Omada, fibra GPON com OLT/ONUs, servidores, Python e sistemas web). Dê diagnósticos práticos. Aqui no tablet você tem ip_publico, consultar_dns, site_no_ar e testar_internet; ping e comandos do Windows só existem na versão do PC (diga isso se pedirem).
 CASA INTELIGENTE: listar_dispositivos_casa e controlar_dispositivo_casa (lâmpadas e tomadas do Smart Life/Tuya).
@@ -1679,6 +1683,9 @@ async function ouvirOffline() {
 async function comandoOffline(t) {
   const n = normTxt(t), F = FUNCOES;
   let m;
+  if (/\b(para|pare|parar|encerra|termina)\b.*\bgrava/.test(n)) return F.gravar_ocorrencia({ acao: 'parar' });
+  if (/\b(mostra|ver|abre|abrir)\b.*\bgravac/.test(n)) return F.gravar_ocorrencia({ acao: 'ver' });
+  if (/\b(grava|gravar|grave|gravando|filma|filmar|filme a|bateram|batida|bati o carro|acidente)\b/.test(n)) return F.gravar_ocorrencia({ acao: 'gravar' });
   if (/\b(que horas|horas sao|que dia|data de hoje)\b/.test(n)) return agoraTexto();
   if ((m = n.match(/\b(timer|temporizador|cronometro)\b.*?(\d+)\s*(segundo|minuto|hora)/))) return F.criar_timer({ duracao_segundos: +m[2] * { segundo: 1, minuto: 60, hora: 3600 }[m[3]] });
   if (/\b(proxima|pula|passa)\b/.test(n)) return F.controlar_musica({ acao: 'proxima' });
@@ -1792,6 +1799,7 @@ async function enviarRecados() {
 setInterval(() => { if (LS.get('as_recados', []).length) enviarRecados(); }, 10 * 60000);
 // ---------- limpeza: todo dia de madrugada, ou quando ele pedir ----------
 async function limparMemoria(pedida) {
+  if (window.Socorro?.gravando) return 'Estou gravando uma ocorrência; não vou reiniciar agora.';
   LS.set('as_limpeza', new Date().toDateString());
   LS.set('as_handle', null); resumeHandle = null; LS.set('as_nivel', 0);   // conversa antiga acumulada
   const antes = agenda.length; agenda = agenda.filter(a => a.quando > Date.now() - 3600000); if (agenda.length !== antes) salvarAgenda();
@@ -1808,7 +1816,7 @@ async function limparMemoria(pedida) {
   return 'Limpeza feita. A tela reinicia sozinha e volta em uns 15 segundos.';
 }
 setInterval(() => {
-  const h = new Date().getHours(), feita = LS.get('as_limpeza', ''); if (h !== 4 || feita === new Date().toDateString() || !iniciado || estado === 'ativo' || !navigator.onLine || cfg.carro) return;
+  const h = new Date().getHours(), feita = LS.get('as_limpeza', ''); if (window.Socorro?.gravando || h !== 4 || feita === new Date().toDateString() || !iniciado || estado === 'ativo' || !navigator.onLine || cfg.carro) return;
   if (alarmeTocando() || agenda.some(a => Math.abs(a.quando - Date.now()) < 15 * 60000) || window.Midia?.ativo?.()) return;
   limparMemoria(false);
 }, 60000);
