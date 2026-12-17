@@ -1278,7 +1278,7 @@ setInterval(() => {
   const espera = __respondeu ? (musica ? 1500 : 5000) : 12000;   // esperando a resposta: dá tempo
   if (Date.now() - ultimaAtividade > espera) {
     const muda = esperandoResp && !__respondeu; desativar();
-    if (muda) { esperandoResp = false; falarLocal('Não consegui resposta da internet. Repete, por favor.'); try { session?.close(); } catch {} }   // nunca mais ficar calada
+    if (muda) { esperandoResp = false; falarLocal('O Google não respondeu esse pedido. Repete, por favor.'); try { session?.close(); } catch {} }   // nunca mais ficar calada
   }
 }, 250);
 
@@ -1982,9 +1982,10 @@ setInterval(() => {
   if (!iniciado || !detector || estado === 'ativo' || falando() || religandoDet) return;
   const ag = Date.now(), niv = window.__dbg?.nivel || 0;
   if (niv > 0.06 && ag - emb.ultAlto > 1500) { emb.ultAlto = ag; if (!emb.altos.length) scJan = 0; emb.altos.push(ag); }
-  emb.altos = emb.altos.filter(t => ag - t < 90000);
-  if (emb.altos.length >= 3 && scJan < 0.03) { emb.altos = []; console.log('detector emburrado: reiniciando'); if (window.__dbg) window.__dbg.emburrou = (window.__dbg.emburrou || 0) + 1; religarDetector(); return; }
-  if (emb.altos.length >= 3) { emb.altos = []; scJan = 0; }
+  emb.altos = emb.altos.filter(t => ag - t < 60000);
+  // só quando o detector está realmente travado (nota praticamente zero em 5 falas altas) e no máximo 1 vez a cada 10 min: com TV ou conversa alta ele ficava reiniciando à toa
+  if (emb.altos.length >= 5 && scJan < 0.004 && ag - (emb.ultReinicio || 0) > 600000) { emb.altos = []; emb.ultReinicio = ag; console.log('detector emburrado: reiniciando'); if (window.__dbg) window.__dbg.emburrou = (window.__dbg.emburrou || 0) + 1; religarDetector(); return; }
+  if (emb.altos.length >= 5) { emb.altos = []; scJan = 0; }
   if (ag - emb.ultReset > 240000 && niv < 0.02) { emb.ultReset = ag; window._wwWorker?.postMessage({ tipo: 'reset' }); }
 }, 500);
 luz.onclick = () => { vig.mic = vig.det = 0; reiniciarMicrofone(); if (detector) religarDetector(); if (!pronto) conectar(); };
