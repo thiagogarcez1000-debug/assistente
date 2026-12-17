@@ -768,7 +768,7 @@ const FUNCOES = {
   encerrar_conversa: () => { fimPedido = true; if (!falando()) setTimeout(() => { if (!falando()) { fimPedido = false; desativar(); } }, 1200); return 'ok'; },
 };
 
-if (/[?&]teste\b/.test(location.search)) { window.__f = FUNCOES; window.__c = { cifrar, decifrar, pedirAoPc, chaves }; }   // só para testes automáticos
+if (/[?&]teste\b/.test(location.search)) { window.__f = FUNCOES; window.__aoScore = aoScore; window.__c = { cifrar, decifrar, pedirAoPc, chaves }; }   // só para testes automáticos
 function instrucoes() {
   return `Você é ${cfg.nomeAss}, a assistente de voz da casa. Junte o melhor da Alexa (rápida, prática, resolve tarefas do dia a dia) com a personalidade do JARVIS do Homem de Ferro (educado, elegante, com um humor leve e inteligente).
 Chame o usuário de "${cfg.nome}". A cidade dele é ${cfg.cidade}. Agora é ${agoraTexto()} (use data_e_hora se precisar do minuto exato).
@@ -1096,12 +1096,18 @@ function aoQuadro(f) {
   }
   if (detector) detector.push(f);
 }
+let sos = [], ultSos = 0;
 function aoScore(score) {
   const D = window.__dbg; if (D) { D.scores++; D.scoreMax = Math.max(D.scoreMax, +score.toFixed(3)); }
   // com música tocando a voz fica abafada: aceita um "Alexa" um pouco mais fraco
   let tocando = false; try { tocando = ytPlayer?.getPlayerState?.() === 1 || !!window.Midia?.ativo(); } catch {}
   if (score < (tocando ? limiar() * 0.6 : limiar())) return;
   if (D) D.palavras++;
+  // "Alexa, Alexa, Alexa" em até 7 s = gravar agora. Roda inteiro no tablet: não precisa de internet nem do Google.
+  if (Date.now() - ultSos > 600 && !(falando() && /alexa/i.test(legEle))) {
+    ultSos = Date.now(); sos = [...sos.filter(t => ultSos - t < 7000), ultSos];
+    if (sos.length >= 3 && window.Socorro && !window.Socorro.gravando) { sos = []; window.Socorro.gravar('chamou a Alexa três vezes').then(r => falarLocal(/^Gravando/.test(r) ? 'Gravando.' : r)); }
+  }
   // já está ouvindo, ou ela mesma está falando (o alto-falante "diz Alexa" no microfone): ignora.
   // Também dá para interromper tocando na bolinha.
   const elaFalando = falando() || Date.now() - fimFalaEla < 1200;
@@ -1218,9 +1224,10 @@ function fecharTurno(motivo) {
   const pv = turnoVoz; turnoVoz = null; const seq = seqVoz;
   if (pv) pv.then(ok => { if (ok && seq === seqVoz) { rejeitado = false; enviarCtl({ activityEnd: {} }); } });
   else { rejeitado = false; enviarCtl({ activityEnd: {} }); }
-  marca('fechou_' + motivo);
+  marca('fechou_' + motivo); esperandoResp = !rejeitado && /fim|buffer|max/.test(motivo);
   if (motivo !== 'vazio') estadoTexto('Pensando…');
 }
+let esperandoResp = false;
 function ativar(comPreBuffer) {
   const jaAtivo = estado === 'ativo';
   estado = 'ativo'; ultimaAtividade = Date.now(); fimPedido = false; novaLegenda = true;
@@ -1249,7 +1256,10 @@ setInterval(() => {
   let musica = false; try { musica = ytPlayer?.getPlayerState?.() === 1; } catch {}
   if (turnoAberto) return;   // o detector de fala cuida do tempo
   const espera = __respondeu ? (musica ? 1500 : 5000) : 12000;   // esperando a resposta: dá tempo
-  if (Date.now() - ultimaAtividade > espera) desativar();
+  if (Date.now() - ultimaAtividade > espera) {
+    const muda = esperandoResp && !__respondeu; desativar();
+    if (muda) { esperandoResp = false; falarLocal('Não consegui resposta da internet. Repete, por favor.'); try { session?.close(); } catch {} }   // nunca mais ficar calada
+  }
 }, 250);
 
 let novaLegenda = true, legEu = '', legEle = '';
