@@ -257,8 +257,10 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 
 // ------------------------------------------------------------ configuração
 const PADRAO = { geminiKey: '', youtubeKey: '', palavra: 'alexa', nomeAss: 'Alexa', nome: 'senhor', cidade: 'Anápolis',
-  voz: 'Charon', sens: 0.5, modelo: 'gemini-2.5-flash-native-audio-latest', volume: 7, casa: '', trabalho: '', wazeAuto: '', celLigar: '', zapWebhook: '', zapVolta: '', carro: false, autoCarro: false, conhecimento: '', tuyaKey: '', tuyaSecret: '', tuyaRegiao: 'us', ganho: 1.5, canal: '', aparelho: 'tablet', verificarVoz: false, limiarVoz: 0.45 };
+  voz: 'Charon', sens: 0.65, modelo: 'gemini-2.5-flash-native-audio-latest', volume: 7, casa: '', trabalho: '', wazeAuto: '', celLigar: '', zapWebhook: '', zapVolta: '', carro: false, autoCarro: false, conhecimento: '', tuyaKey: '', tuyaSecret: '', tuyaRegiao: 'us', ganho: 1.5, canal: '', aparelho: 'tablet', verificarVoz: false, limiarVoz: 0.45 };
 let cfg = { ...PADRAO, ...LS.get('as_cfg', {}) };
+// 17/12: ela estava exigindo um "Alexa" muito perfeito; sobe a sensibilidade uma vez (ele ainda pode mudar na configuração)
+if (!LS.get('as_sensv', 0)) { if ((+cfg.sens || 0) < 0.65) cfg.sens = 0.65; LS.set('as_sensv', 1); LS.set('as_cfg', cfg); }
 try {
   const m = location.hash.match(/cfg=([^&]+)/);
   if (m) {
@@ -1096,12 +1098,22 @@ function aoQuadro(f) {
   }
   if (detector) detector.push(f);
 }
-let sos = [], ultSos = 0;
+let sos = [], ultSos = 0, quase = [], quaseUlt = 0;
 function aoScore(score) {
   const D = window.__dbg; if (D) { D.scores++; D.scoreMax = Math.max(D.scoreMax, +score.toFixed(3)); }
   // com música tocando a voz fica abafada: aceita um "Alexa" um pouco mais fraco
-  let tocando = false; try { tocando = ytPlayer?.getPlayerState?.() === 1 || !!window.Midia?.ativo(); } catch {}
-  if (score < (tocando ? limiar() * 0.6 : limiar())) return;
+  let tocando = false; try { tocando = ytPlayer?.getPlayerState?.() === 1 || !!window.Midia?.ativo() || spotifyAtivo(); } catch {}
+  const lim = tocando ? limiar() * 0.6 : limiar();
+  if (score < lim) {
+    // quase reconheceu: se ele chamar de novo logo em seguida (2 tentativas em até 5 s), aceita mesmo sem ficar perfeito
+    if (score >= lim * 0.5 && !falando() && estado !== 'ativo') {
+      const ag = Date.now();
+      if (ag - quaseUlt > 900) { quase = quase.filter(t => ag - t < 5000); quase.push(ag); quaseUlt = ag; }
+      if (quase.length >= 2) { quase = []; if (D) D.quase = (D.quase || 0) + 1; if (Date.now() - ultimaPalavra > 1500) { ultimaPalavra = Date.now(); aoPalavra(); } }
+    }
+    return;
+  }
+  quase = [];
   if (D) D.palavras++;
   // "Alexa, Alexa, Alexa" em até 7 s = gravar agora. Roda inteiro no tablet: não precisa de internet nem do Google.
   if (Date.now() - ultSos > 600 && !(falando() && /alexa/i.test(legEle))) {
