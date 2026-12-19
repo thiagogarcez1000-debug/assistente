@@ -766,10 +766,12 @@ const FUNCOES = {
   },
   tv_no_tablet: ({ canal }) => {
     if (cfg.aparelho !== 'tablet') return 'A TV por aqui só existe no tablet.';
-    if (!cfg.canal) return 'A ligação com o PC não está configurada.';
+    // 18/12: na viagem não há PC: deixa um botão grande que abre o MaxPlayer com um toque (o Chrome só abre outro app com um toque na tela)
+    const botao = () => { mostrarAcao('TV no tablet (MaxPlayer)', 'intent://#Intent;package=tv.maxplayer.android;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;end', 'Abrir a TV'); return 'Deixei o botão "Abrir a TV" na tela: é só tocar nele e escolher o perfil Alexa.'; };
+    if (!cfg.canal || !navigator.onLine) return botao();
     const id = Math.random().toString(36).slice(2, 10);
     publicar({ tipo: 'pc', id, acao: 'tv_tablet', detalhe: canal || '' });
-    return new Promise(ok => { esperando.set(id, ok); setTimeout(() => { if (esperando.delete(id)) ok('Não consegui abrir a TV no tablet agora (o PC precisa estar ligado).'); }, 20000); });
+    return new Promise(ok => { esperando.set(id, ok); setTimeout(() => { if (esperando.delete(id)) ok(botao()); }, 8000); });
   },
   cadastrar_voz: ({ nome }) => { iniciarCadastro(String(nome || 'Thiago').trim()); return `Cadastro de ${nome} aberto. Peça para a pessoa falar a palavra de ativação quatro vezes, com uma pausa entre elas.`; },
   apagar_voz: ({ nome }) => { const a = vozes(), b = a.filter(v => v.nome.toLowerCase() !== String(nome).toLowerCase().trim()); if (a.length === b.length) return `Não achei ${nome}. Cadastrados: ${a.map(v => v.nome).join(', ') || 'ninguém'}.`; LS.set('as_vozes', b); mostrarVozes(); return `Voz de ${nome} removida.` + (b.length ? '' : ' Não sobrou ninguém cadastrado: a trava fica sem efeito até cadastrar de novo.'); },
