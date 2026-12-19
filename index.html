@@ -1002,7 +1002,7 @@ async function ouvirCanal() {
       ok('Resposta do outro aparelho: ' + m.texto); }
     // 18/12: pedidos diretos do celular para o tablet (funcionam mesmo com a conversa da Alexa desligada)
     if (m.tipo === 'loc' && m.para === cfg.aparelho) {
-      try { const p = await gps(20000); let lugar = ''; try { lugar = await Promise.race([ruaDe(p.lat, p.lon), new Promise(r => setTimeout(() => r(''), 6000))]) || ''; } catch {}
+      try { const p = await gps(20000); let lugar = ''; try { const r = await Promise.race([ruaDe(p.lat, p.lon), new Promise(r => setTimeout(() => r(null), 6000))]); if (r) lugar = [r.rua, r.bairro, r.cidade].filter(Boolean).join(', '); } catch {}
         let bat = ''; try { bat = Math.round((await navigator.getBattery()).level * 100) + '%'; } catch {}
         publicar({ tipo: 'resp', id: m.id, lat: +p.lat.toFixed(6), lon: +p.lon.toFixed(6), lugar, texto: `O tablet está ${lugar ? 'em ' + lugar : 'na posição do mapa'} (precisão de uns ${Math.round(p.acc)} m${bat ? ', bateria ' + bat : ''}). Mostrei o mapa na tela.` });
       } catch (e) { publicar({ tipo: 'resp', id: m.id, texto: 'O tablet não conseguiu ler o GPS agora: ' + e.message }); }
