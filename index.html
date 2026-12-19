@@ -604,6 +604,7 @@ const DECL = {
   cadastrar_voz: S('Começa o cadastro da voz de uma pessoa, para a Alexa só obedecer vozes cadastradas. Use em "cadastra a minha voz", "adiciona a voz da Maria". Depois de chamar, diga só: "Pode falar o meu nome quatro vezes, com uma pausa entre elas" e mais nada.', { nome: str('Nome da pessoa. Se ele disser "minha voz", use Thiago.') }, ['nome']),
   apagar_voz: S('Remove uma pessoa das vozes cadastradas.', { nome: str('Nome da pessoa.') }, ['nome']),
   trava_de_voz: S('Liga ou desliga a trava que só obedece vozes cadastradas, ou lista quem está cadastrado.', { acao: { type: Type.STRING, enum: ['ligar', 'desligar', 'listar'] } }, ['acao']),
+  modo_sentinela: S('Modo sentinela (rastreador): liga ou desliga o envio da localização do tablet para o PC da sala a cada minuto, para saber onde ele está se for perdido ou levado. Use em "modo sentinela", "ativa o rastreador", "desliga o sentinela". Para saber ONDE o tablet está (pedido feito no celular), use controlar_pc_sala com acao onde_tablet.', { ligar: { type: Type.BOOLEAN } }, ['ligar']),
   encerrar_conversa: S('Encerra a conversa e volta a esperar a palavra de ativação. Use quando o usuário agradecer ou disser que é só isso.'),
 };
 const lista = n => { const k = (n || 'compras').toLowerCase().replace(/^lista (de )?/, ''); listas[k] ||= []; return k; };
@@ -776,6 +777,7 @@ const FUNCOES = {
   cadastrar_voz: ({ nome }) => { iniciarCadastro(String(nome || 'Thiago').trim()); return `Cadastro de ${nome} aberto. Peça para a pessoa falar a palavra de ativação quatro vezes, com uma pausa entre elas.`; },
   apagar_voz: ({ nome }) => { const a = vozes(), b = a.filter(v => v.nome.toLowerCase() !== String(nome).toLowerCase().trim()); if (a.length === b.length) return `Não achei ${nome}. Cadastrados: ${a.map(v => v.nome).join(', ') || 'ninguém'}.`; LS.set('as_vozes', b); mostrarVozes(); return `Voz de ${nome} removida.` + (b.length ? '' : ' Não sobrou ninguém cadastrado: a trava fica sem efeito até cadastrar de novo.'); },
   trava_de_voz: ({ acao }) => { if (acao !== 'listar') { cfg.verificarVoz = acao === 'ligar'; salvarCfg(); } const l = vozes().map(v => v.nome).join(', ') || 'ninguém'; return `Trava de voz ${cfg.verificarVoz ? 'ligada' : 'desligada'}. Cadastrados: ${l}.`; },
+  modo_sentinela: ({ ligar }) => { LS.set('as_sentinela', !!ligar); sentinela(); return ligar ? 'Modo sentinela ligado: o tablet vai mandar a localização para o PC da sala a cada minuto, mesmo com outro app na frente; sem internet ele guarda e manda quando voltar.' : 'Modo sentinela desligado.'; },
   encerrar_conversa: () => { fimPedido = true; if (!falando()) setTimeout(() => { if (!falando()) { fimPedido = false; desativar(); } }, 1200); return 'ok'; },
 };
 
@@ -917,7 +919,7 @@ async function decifrar(txt) {
 }
 async function publicar(obj) {
   if (!cfg.canal) return;
-  try { const r = await fetch((await chaves()).url, { method: 'POST', body: await cifrar({ ...obj, de: cfg.aparelho }) }); if (!r.ok) console.warn('canal', r.status); } catch (e) { console.warn('canal', e.message || e); }
+  try { const r = await fetch((await chaves()).url, { method: 'POST', body: await cifrar({ ...obj, de: cfg.aparelho }) }); if (!r.ok) console.warn('canal', r.status); return r.ok; } catch (e) { console.warn('canal', e.message || e); }
 }
 function enviarParaOutro(pedido) {
   if (!cfg.canal) return 'A ligação entre os aparelhos não está configurada.';
@@ -1359,6 +1361,39 @@ $('#orbe').onclick = () => {
 };
 document.addEventListener('click', () => { if (alarmeTocando()) pararAlarme(); });
 
+// 18/12: medido no tablet: com outro app na frente (YouTube, MaxPlayer) o Android congelava a Alexa e ela não ouvia.
+// Tocando um som silencioso, o Chrome deixa a página viva e o microfone e o detector continuam rodando.
+const SILENCIO = (() => { const n = 8000, b = new ArrayBuffer(44 + n * 2), v = new DataView(b), w = (o, t) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 8000, true); v.setUint32(28, 16000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true);
+  return URL.createObjectURL(new Blob([b], { type: 'audio/wav' })); })();
+let acordada = null;
+function manterAcordada() {
+  try {
+    if (!acordada) { acordada = new Audio(SILENCIO); acordada.loop = true; acordada.volume = 0.01;
+      acordada.addEventListener('pause', () => setTimeout(() => { if (iniciado) acordada.play().catch(() => {}); }, 1500));   // outro app tomou o som: tenta voltar
+      if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: 'Alexa ouvindo', artist: 'Diga "Alexa"' }); }
+    acordada.play().catch(() => {});
+  } catch {}
+}
+setInterval(() => { if (iniciado && acordada?.paused) acordada.play().catch(() => {}); }, 5000);
+// ---------- modo sentinela ----------
+let sentTimer = null;
+async function enviarPosicao() {
+  let p; try { p = await new Promise((ok, erro) => navigator.geolocation.getCurrentPosition(ok, erro, { enableHighAccuracy: true, timeout: 20000, maximumAge: 20000 })); } catch { return; }
+  let bat = ''; try { const b = await navigator.getBattery(); bat = Math.round(b.level * 100); } catch {}
+  const pos = { tipo: 'pos', de: cfg.aparelho, lat: p.coords.latitude, lon: p.coords.longitude, acc: Math.round(p.coords.accuracy || 0), vel: Math.round((p.coords.speed || 0) * 3.6), bat, quando: Date.now() };
+  const fila = LS.get('as_rastroFila', []); fila.push(pos); while (fila.length > 600) fila.shift();
+  if (!navigator.onLine || !cfg.canal) { LS.set('as_rastroFila', fila); return; }
+  const resto = [];
+  for (const x of fila) { if (!(await publicar(x))) resto.push(x); }
+  LS.set('as_rastroFila', resto);
+}
+function sentinela() {
+  clearInterval(sentTimer); sentTimer = null;
+  if (!LS.get('as_sentinela', false)) return;
+  manterAcordada(); enviarPosicao(); sentTimer = setInterval(enviarPosicao, 60000);
+}
+setTimeout(sentinela, 8000);
 let travaTela = null;
 async function manterTelaLigada() { if (cfg.aparelho === 'celular') return; try { travaTela = await navigator.wakeLock?.request('screen'); } catch {} }
 document.addEventListener('visibilitychange', () => {
@@ -1375,6 +1410,7 @@ $('#bIniciar').onclick = async () => {
     document.documentElement.requestFullscreen?.().catch(() => {});
     manterTelaLigada();
     await iniciarMicrofone();
+    manterAcordada();
     $('#inicio').classList.remove('on');
     iniciado = true;
     conectar();
