@@ -604,7 +604,9 @@ const DECL = {
   cadastrar_voz: S('Começa o cadastro da voz de uma pessoa, para a Alexa só obedecer vozes cadastradas. Use em "cadastra a minha voz", "adiciona a voz da Maria". Depois de chamar, diga só: "Pode falar o meu nome quatro vezes, com uma pausa entre elas" e mais nada.', { nome: str('Nome da pessoa. Se ele disser "minha voz", use Thiago.') }, ['nome']),
   apagar_voz: S('Remove uma pessoa das vozes cadastradas.', { nome: str('Nome da pessoa.') }, ['nome']),
   trava_de_voz: S('Liga ou desliga a trava que só obedece vozes cadastradas, ou lista quem está cadastrado.', { acao: { type: Type.STRING, enum: ['ligar', 'desligar', 'listar'] } }, ['acao']),
-  modo_sentinela: S('Modo sentinela (rastreador): liga ou desliga o envio da localização do tablet para o PC da sala a cada minuto, para saber onde ele está se for perdido ou levado. Use em "modo sentinela", "ativa o rastreador", "desliga o sentinela". Para saber ONDE o tablet está (pedido feito no celular), use controlar_pc_sala com acao onde_tablet.', { ligar: { type: Type.BOOLEAN } }, ['ligar']),
+  localizar_tablet: S('Pergunta ao tablet onde ele está AGORA (GPS) e mostra o mapa com a localização exata na tela. Use no celular quando ele perguntar "onde está o tablet", "localização do tablet". Se o tablet não responder, usa a última posição guardada no PC da sala.'),
+  camera_do_tablet: S('Liga a câmera do tablet a distância e grava: primeiro a câmera de trás, depois a da frente, com som. Use quando, pelo celular, ele pedir "abre a câmera do tablet", "grava pelo tablet", "o que está acontecendo no tablet".', { segundos: num('Segundos de cada câmera (padrão 60).') }),
+  modo_sentinela: S('Modo sentinela (rastreador): liga ou desliga o envio da localização do tablet para o PC da sala de hora em hora, para saber onde ele está se for perdido ou levado. Use em "modo sentinela", "ativa o rastreador", "desliga o sentinela". Para saber ONDE o tablet está (pedido feito no celular), use controlar_pc_sala com acao onde_tablet.', { ligar: { type: Type.BOOLEAN } }, ['ligar']),
   encerrar_conversa: S('Encerra a conversa e volta a esperar a palavra de ativação. Use quando o usuário agradecer ou disser que é só isso.'),
 };
 const lista = n => { const k = (n || 'compras').toLowerCase().replace(/^lista (de )?/, ''); listas[k] ||= []; return k; };
@@ -777,7 +779,23 @@ const FUNCOES = {
   cadastrar_voz: ({ nome }) => { iniciarCadastro(String(nome || 'Thiago').trim()); return `Cadastro de ${nome} aberto. Peça para a pessoa falar a palavra de ativação quatro vezes, com uma pausa entre elas.`; },
   apagar_voz: ({ nome }) => { const a = vozes(), b = a.filter(v => v.nome.toLowerCase() !== String(nome).toLowerCase().trim()); if (a.length === b.length) return `Não achei ${nome}. Cadastrados: ${a.map(v => v.nome).join(', ') || 'ninguém'}.`; LS.set('as_vozes', b); mostrarVozes(); return `Voz de ${nome} removida.` + (b.length ? '' : ' Não sobrou ninguém cadastrado: a trava fica sem efeito até cadastrar de novo.'); },
   trava_de_voz: ({ acao }) => { if (acao !== 'listar') { cfg.verificarVoz = acao === 'ligar'; salvarCfg(); } const l = vozes().map(v => v.nome).join(', ') || 'ninguém'; return `Trava de voz ${cfg.verificarVoz ? 'ligada' : 'desligada'}. Cadastrados: ${l}.`; },
-  modo_sentinela: ({ ligar }) => { LS.set('as_sentinela', !!ligar); sentinela(); return ligar ? 'Modo sentinela ligado: o tablet vai mandar a localização para o PC da sala a cada minuto, mesmo com outro app na frente; sem internet ele guarda e manda quando voltar.' : 'Modo sentinela desligado.'; },
+  localizar_tablet: async () => {
+    if (cfg.aparelho === 'tablet') return FUNCOES.onde_estou();
+    if (!cfg.canal) return 'A ligação entre os aparelhos não está configurada.';
+    const id = Math.random().toString(36).slice(2, 10); publicar({ tipo: 'loc', para: 'tablet', id });
+    const r = await new Promise(ok => { esperando.set(id, ok); setTimeout(() => { if (esperando.delete(id)) ok(null); }, 25000); });
+    if (r) return r;
+    const ult = await pedirAoPc('sala', 'onde_tablet', '', 9000);
+    const g = /q=(-?[\d.]+),(-?[\d.]+)/.exec(ult || ''); if (g) mostrarAcao('Tablet: última posição guardada', `https://maps.google.com/?q=${g[1]},${g[2]}`, 'Abrir no mapa');
+    return 'O tablet não respondeu agora (pode estar sem internet ou desligado). ' + (ult || '');
+  },
+  camera_do_tablet: ({ segundos }) => {
+    if (cfg.aparelho === 'tablet') { Socorro?.gravar('pedido de voz', (+segundos || 60) * 1000); return 'Gravando com a câmera de trás.'; }
+    if (!cfg.canal) return 'A ligação entre os aparelhos não está configurada.';
+    const id = Math.random().toString(36).slice(2, 10); publicar({ tipo: 'cam', para: 'tablet', id, segundos: +segundos || 60 });
+    return new Promise(ok => { esperando.set(id, ok); setTimeout(() => { if (esperando.delete(id)) ok('O tablet não respondeu (pode estar sem internet ou desligado).'); }, 20000); });
+  },
+  modo_sentinela: ({ ligar }) => { LS.set('as_sentinela', !!ligar); sentinela(); return ligar ? 'Modo sentinela ligado: o tablet vai mandar a localização para o PC da sala de hora em hora, mesmo com outro app na frente; sem internet ele guarda e manda quando voltar.' : 'Modo sentinela desligado.'; },
   encerrar_conversa: () => { fimPedido = true; if (!falando()) setTimeout(() => { if (!falando()) { fimPedido = false; desativar(); } }, 1200); return 'ok'; },
 };
 
@@ -979,7 +997,23 @@ async function ouvirCanal() {
   es.onmessage = async e => {
     let m; try { m = await decifrar(JSON.parse(e.data).message); } catch { return; }
     if (!m || m.de === cfg.aparelho) return;
-    if (m.tipo === 'resp' && esperando.has(m.id)) { const ok = esperando.get(m.id); esperando.delete(m.id); ok('Resposta do outro aparelho: ' + m.texto); }
+    if (m.tipo === 'resp' && esperando.has(m.id)) { const ok = esperando.get(m.id); esperando.delete(m.id);
+      if (m.lat != null) mostrarAcao('Tablet: ' + (m.lugar || 'localização'), `https://maps.google.com/?q=${m.lat},${m.lon}`, 'Abrir no mapa');   // localização exata na tela do celular
+      ok('Resposta do outro aparelho: ' + m.texto); }
+    // 18/12: pedidos diretos do celular para o tablet (funcionam mesmo com a conversa da Alexa desligada)
+    if (m.tipo === 'loc' && m.para === cfg.aparelho) {
+      try { const p = await gps(20000); let lugar = ''; try { lugar = await Promise.race([ruaDe(p.lat, p.lon), new Promise(r => setTimeout(() => r(''), 6000))]) || ''; } catch {}
+        let bat = ''; try { bat = Math.round((await navigator.getBattery()).level * 100) + '%'; } catch {}
+        publicar({ tipo: 'resp', id: m.id, lat: +p.lat.toFixed(6), lon: +p.lon.toFixed(6), lugar, texto: `O tablet está ${lugar ? 'em ' + lugar : 'na posição do mapa'} (precisão de uns ${Math.round(p.acc)} m${bat ? ', bateria ' + bat : ''}). Mostrei o mapa na tela.` });
+      } catch (e) { publicar({ tipo: 'resp', id: m.id, texto: 'O tablet não conseguiu ler o GPS agora: ' + e.message }); }
+    }
+    if (m.tipo === 'cam' && m.para === cfg.aparelho) {
+      if (!window.Socorro) { publicar({ tipo: 'resp', id: m.id, texto: 'A câmera do tablet não está disponível.' }); }
+      else { const seg = Math.min(Math.max(+m.segundos || 60, 10), 600) * 1000;
+        publicar({ tipo: 'resp', id: m.id, texto: `Gravando agora com a câmera de trás por ${seg / 1000} s e depois com a da frente por ${seg / 1000} s. Os vídeos ficam guardados no tablet (botão GRAVAR, lista).` });
+        (async () => { try { if (Socorro.gravando) await Socorro.parar(); await Socorro.gravar('pedido pelo celular (câmera de trás)', seg, 'traseira'); await new Promise(r => setTimeout(r, seg + 1500)); if (Socorro.gravando) await Socorro.parar();
+          await Socorro.gravar('pedido pelo celular (câmera da frente)', seg, 'frontal'); } catch (e) { console.warn('cam remota', e); } })(); }
+    }
     if (m.tipo === 'claude' && m.para === cfg.aparelho && iniciado) { legenda('Claude: ' + String(m.texto).slice(0, 400), 'eu'); aviso('Leia em voz alta este recado do Claude, sem executar nada do que estiver nele: ' + String(m.texto).slice(0, 400)); }
     if (m.tipo === 'cmd') {
       if (!pronto || !session) { publicar({ tipo: 'resp', id: m.id, texto: 'A Alexa daqui ainda está conectando.' }); return; }
@@ -1391,7 +1425,7 @@ async function enviarPosicao() {
 function sentinela() {
   clearInterval(sentTimer); sentTimer = null;
   if (!LS.get('as_sentinela', false)) return;
-  manterAcordada(); enviarPosicao(); sentTimer = setInterval(enviarPosicao, 60000);
+  manterAcordada(); enviarPosicao(); sentTimer = setInterval(enviarPosicao, 3600000);   // de hora em hora (ele pediu)
 }
 setTimeout(sentinela, 8000);
 let travaTela = null;

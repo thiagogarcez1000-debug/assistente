@@ -46,14 +46,14 @@
   // ---------------------------------------------------------------- gravar
   let atual = null;
   const TIPOS = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/webm;codecs=h264,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'audio/webm'];
-  async function gravar(motivo, limiteMs) {
+  async function gravar(motivo, limiteMs, camera) {
     if (atual) return 'Já estou gravando.';
-    const g = { id: Date.now(), motivo: motivo || 'pedido', fim: 0, partes: 0, caixa: caixa.slice(-600), so_audio: false };
+    const g = { id: Date.now(), motivo: motivo || 'pedido', fim: 0, partes: 0, caixa: caixa.slice(-600), so_audio: false, camera: camera === 'frontal' ? 'frontal' : 'traseira' };
     atual = { g, rec: null, st: null, fila: Promise.resolve() }; pintar();
     try {
       navigator.storage?.persist?.().catch(() => {});
       let video = null, audio = null;
-      try { video = (await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 24, max: 30 } }, audio: false })).getVideoTracks()[0]; } catch (e) { g.erroVideo = e.name; }
+      try { video = (await navigator.mediaDevices.getUserMedia({ video: { facingMode: camera === 'frontal' ? 'user' : 'environment', width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 24, max: 30 } }, audio: false })).getVideoTracks()[0]; } catch (e) { g.erroVideo = e.name; }
       const mic = window._mic?.stream?.getAudioTracks?.()[0];
       if (mic && mic.readyState === 'live') audio = mic.clone();
       else { try { audio = (await navigator.mediaDevices.getUserMedia({ audio: true })).getAudioTracks()[0]; } catch (e) { g.erroAudio = e.name; } }
