@@ -607,6 +607,7 @@ const DECL = {
   localizar_tablet: S('Pergunta ao tablet onde ele está AGORA (GPS) e mostra o mapa com a localização exata na tela. Use no celular quando ele perguntar "onde está o tablet", "localização do tablet". Se o tablet não responder, usa a última posição guardada no PC da sala.'),
   camera_do_tablet: S('Liga a câmera do tablet a distância e grava: primeiro a câmera de trás, depois a da frente, com som. Use quando, pelo celular, ele pedir "abre a câmera do tablet", "grava pelo tablet", "o que está acontecendo no tablet".', { segundos: num('Segundos de cada câmera (padrão 60).') }),
   painel_noc: S('Acessa o PAINEL NOC (Painel de Monitoramento Unificado) da Prefeitura de Anápolis, que o Thiago (Gerente de TI) criou, pelo PC da sala e o túnel. O painel monitora a rede de fibra GPON da Prefeitura (OLT Furukawa): cada unidade (escolas, CMEIs, UBS, CAIS, CRAS, secretarias como SEMUSA e SEMED) tem uma ONU com status ONLINE/OFFLINE, IP, serial, PON/GPON e caixa (CTO); alertas quando várias caem na mesma PON (problema de tronco/splitter) ou na mesma caixa. Também cuida do Wi-Fi interno (APs UniFi e TP-Link Omada, roteadores), velocidades, histórico, chamados técnicos (com a empresa de manutenção da fibra), relatórios em PDF e telefonia. Dentro do painel existe o assistente "Chefe", que conhece tudo e executa: esta ferramenta passa o pedido para ele. Use para QUALQUER pedido sobre a rede, o NOC, o painel, unidades, ONUs, escolas/UBS fora do ar, APs, Wi-Fi da Prefeitura, chamados ou relatórios, e para testes que ele pedir (ex.: "quantas unidades estão fora?", "a UBS do Jundiaí está no ar?", "testa o ping da escola X", "reinicia a ONU do CRAS Norte", "abre chamado para a unidade Y", "gera o relatório de hoje", "como está o AP da SEMED?"). acao: estado = resumo rápido (quantas no ar, quantas fora e quais, alertas); perguntar = repassa o pedido em pedido, com as palavras dele (nome da unidade completo, sem resumir); confirmar = SÓ depois que o painel pediu confirmação e ele disse sim em voz. Leia a resposta para ele de forma curta e natural (sem ler endereços ou códigos longos); se houver muitas unidades, diga o número e cite só algumas. Nunca invente status: diga só o que o painel respondeu.', { acao: { type: Type.STRING, enum: ['estado', 'perguntar', 'confirmar'] }, pedido: str('O pedido dele para o painel, completo.') }, ['acao']),
+  reiniciar_alexa: S('Reinicia a própria Alexa (recarrega o app e o detector da palavra). Use SÓ quando ele pedir: "Alexa, reinicia", "reinicia você", "se reinicia", "dá um reset". Ela nunca reinicia sozinha.'),
   modo_sentinela: S('Modo sentinela (rastreador): liga ou desliga o envio da localização do tablet para o PC da sala de hora em hora, para saber onde ele está se for perdido ou levado. Use em "modo sentinela", "ativa o rastreador", "desliga o sentinela". Para saber ONDE o tablet está (pedido feito no celular), use controlar_pc_sala com acao onde_tablet.', { ligar: { type: Type.BOOLEAN } }, ['ligar']),
   encerrar_conversa: S('Encerra a conversa e volta a esperar a palavra de ativação. Use quando o usuário agradecer ou disser que é só isso.'),
 };
@@ -807,6 +808,7 @@ const FUNCOES = {
       return 'O painel NOC está processando o pedido (pode levar até um minuto). Diga a ele em poucas palavras que já está vendo no painel e que avisa quando tiver a resposta.';
     });
   },
+  reiniciar_alexa: () => { setTimeout(() => { try { LS.set('as_handle', null); } catch {} location.replace('./?v=' + Date.now()); }, 3500); return 'Reiniciando em 3 segundos. Diga a ele: "Reiniciando, já volto".'; },
   modo_sentinela: ({ ligar }) => { LS.set('as_sentinela', !!ligar); sentinela(); return ligar ? 'Modo sentinela ligado: o tablet vai mandar a localização para o PC da sala de hora em hora, mesmo com outro app na frente; sem internet ele guarda e manda quando voltar.' : 'Modo sentinela desligado.'; },
   encerrar_conversa: () => { fimPedido = true; if (!falando()) setTimeout(() => { if (!falando()) { fimPedido = false; desativar(); } }, 1200); return 'ok'; },
 };
@@ -1162,10 +1164,10 @@ function aoQuadro(f) {
   }
   if (detector) detector.push(f);
 }
-let scJan = 0; let sos = [], ultSos = 0, quase = [], quaseUlt = 0;
+let scJan = 0, scN = 0; let sos = [], ultSos = 0, quase = [], quaseUlt = 0;
 function aoScore(score) {
   const D = window.__dbg; if (D) { D.scores++; D.scoreMax = Math.max(D.scoreMax, +score.toFixed(3)); }
-  scJan = Math.max(scJan, score);
+  scJan = Math.max(scJan, score); scN++;
   // com música tocando a voz fica abafada: aceita um "Alexa" um pouco mais fraco
   let tocando = false; try { tocando = ytPlayer?.getPlayerState?.() === 1 || !!window.Midia?.ativo() || spotifyAtivo(); } catch {}
   const lim = tocando ? limiar() * 0.6 : limiar();
@@ -2083,10 +2085,12 @@ const emb = { ultReset: Date.now(), altos: [], ultAlto: 0 };
 setInterval(() => {
   if (!iniciado || !detector || estado === 'ativo' || falando() || religandoDet) return;
   const ag = Date.now(), niv = window.__dbg?.nivel || 0;
-  if (niv > 0.06 && ag - emb.ultAlto > 1500) { emb.ultAlto = ag; if (!emb.altos.length) scJan = 0; emb.altos.push(ag); }
+  if (niv > 0.06 && ag - emb.ultAlto > 1500) { emb.ultAlto = ag; if (!emb.altos.length) { scJan = 0; scN = 0; } emb.altos.push(ag); }
   emb.altos = emb.altos.filter(t => ag - t < 60000);
   // só quando o detector está realmente travado (nota praticamente zero em 5 falas altas) e no máximo 1 vez a cada 10 min: com TV ou conversa alta ele ficava reiniciando à toa
-  if (emb.altos.length >= 5 && scJan < 0.004 && ag - (emb.ultReinicio || 0) > 600000) { emb.altos = []; emb.ultReinicio = ag; console.log('detector emburrado: reiniciando'); if (window.__dbg) window.__dbg.emburrou = (window.__dbg.emburrou || 0) + 1; religarDetector(); return; }
+  // 23/12: só considera travado se o detector parou de verdade (nenhuma nota ou tudo zero). Antes disparava com TV/conversa e deixava ela surda
+  // 23/12: ele pediu: reinício só quando ele mandar ("Alexa, reinicia")
+  if (false && emb.altos.length >= 5 && (scN === 0 || scJan === 0) && ag - (emb.ultReinicio || 0) > 600000) { emb.altos = []; emb.ultReinicio = ag; console.log('detector emburrado: reiniciando'); if (window.__dbg) window.__dbg.emburrou = (window.__dbg.emburrou || 0) + 1; religarDetector(); return; }
   if (emb.altos.length >= 5) { emb.altos = []; scJan = 0; }
   if (ag - emb.ultReset > 240000 && niv < 0.02) { emb.ultReset = ag; window._wwWorker?.postMessage({ tipo: 'reset' }); }
 }, 500);
