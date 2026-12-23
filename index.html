@@ -846,7 +846,7 @@ let resumeHandle = LS.get('as_handle', null);
 let pendente = null;   // último pedido ainda sem resposta: { txt } ou { audio: [], fim }
 if (LS.get('as_nivel_dia', '') !== new Date().toDateString()) { LS.set('as_nivel', 0); LS.set('as_nivel_dia', new Date().toDateString()); }   // todo dia volta a tentar o modo completo
 let nivel = LS.get('as_nivel', 0);   // 0 = tudo; 1 = sem pesquisa; 2 = sem ajustes extras; 3 = mínimo
-let filaEnvio = [], falhasRede = 0;
+let filaEnvio = [], falhasRede = 0, falhasGoogle = 0;
 
 function configSessao() {
   const c = {
@@ -905,9 +905,9 @@ function aoFechar(e, abriuOk, s) {
     setTimeout(conectar, 1000 * falhasRede); return;
   }
   if (!abriuOk && (e?.code === 1011 || e?.code === 1012 || e?.code === 1013 || /unavailable|overload|internal|deadline|quota|exhausted|cancelled/i.test(motivo))) {   // Google fora do ar por instantes: não é recurso recusado, só tenta de novo
-    falhasRede = Math.min(falhasRede + 1, 6); setConexao('Google ocupado, tentando de novo…', 'erro'); setTimeout(conectar, 1500 * falhasRede); return;
+    falhasGoogle = Math.min(falhasGoogle + 1, 5); setConexao('Google ocupado, tentando de novo…', 'erro'); setTimeout(conectar, 800 * falhasGoogle); return;   // 23/12: erro do Google NÃO é falta de internet (antes caía no modo "sem internet" à toa)
   }
-  if (abriuOk) falhasRede = 0;
+  if (abriuOk) { falhasRede = 0; falhasGoogle = 0; redeRuim = false; }
   // conversa guardada ficou inválida: descarta e refaz o último pedido numa conversa nova (senão ela ficaria muda para sempre)
   if (e?.code === 1007 || /invalid argument/i.test(motivo)) { resumeHandle = null; LS.set('as_handle', null); if (pendente) { if (pendente.re) pendente = null; else pendente.re = true; } }
   if (/session not found/i.test(motivo) && resumeHandle) { resumeHandle = null; LS.set('as_handle', null); }
@@ -1040,7 +1040,7 @@ setTimeout(ouvirCanal, 1500);
 function aoMensagem(m, s) {
   if (m.toolCall || m.serverContent?.modelTurn || m.serverContent?.turnComplete) pendente = null;   // respondeu
   if (m.setupComplete) {
-    pronto = true; conectando = false;
+    pronto = true; conectando = false; redeRuim = false; falhasRede = 0; falhasGoogle = 0;
     setConexao('conectado' + (nivel ? '' : ' · com pesquisa Google'), 'ok');
     const aoPronto = () => {
       if (!session) { if (pronto) setTimeout(aoPronto, 20); return; }      // a resposta chega antes de connect() terminar
@@ -1267,6 +1267,11 @@ function vigiarVoz(espera) {
 }
 async function aoPalavra() {
   if (cadastroVoz) { cadastrarAmostra(); return; }
+  // 23/12: antes de ir para o modo sem internet, confere de verdade (3 s). Se a rede está boa, reconecta e atende normal
+  if (semInternet() && navigator.onLine) {
+    const ok = await fetch('sonda.txt?' + Date.now(), { method: 'HEAD', cache: 'no-store', signal: AbortSignal.timeout(3000) }).then(r => r.ok, () => false);
+    if (ok) { redeRuim = false; falhasRede = 0; if (!pronto && !conectando && !session) { try { conectar(); } catch {} } }
+  }
   if (semInternet()) {
     if (travaVoz() && !(await conferirVoz(0).catch(() => true))) { estadoTexto('Voz não cadastrada'); setTimeout(() => { if (estado !== 'ativo') estadoTexto(`Diga "${nomePalavra()}"`); }, 2000); return; }
     if (alarmeTocando()) pararAlarme(); ouvirOffline(); return;
@@ -1771,7 +1776,7 @@ function tocarViagem(pedido) {
 }
 // Wi-Fi ou 4G ligado mas sem internet de verdade: descobre em 2,5 s em vez de esperar a conexão falhar
 let redeRuim = false, sondando = null;
-const sondar = () => sondando || (sondando = fetch('sonda.txt?' + Date.now(), { method: 'HEAD', cache: 'no-store', signal: AbortSignal.timeout(2500) }).then(r => { redeRuim = !r.ok; }, () => { redeRuim = true; }).finally(() => { sondando = null; }));
+const sondar = () => sondando || (sondando = fetch('sonda.txt?' + Date.now(), { method: 'HEAD', cache: 'no-store', signal: AbortSignal.timeout(4000) }).then(r => { redeRuim = !r.ok; }, () => { redeRuim = true; }).finally(() => { sondando = null; }));
 window.addEventListener('offline', () => { redeRuim = true; if (estado !== 'ativo') estadoTexto(`Diga "${nomePalavra()}" · sem internet`); });
 window.addEventListener('online', () => { sondar(); });
 const semInternet = () => !navigator.onLine || (!pronto && (redeRuim || falhasRede >= 1));
