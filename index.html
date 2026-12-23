@@ -909,6 +909,7 @@ function aoFechar(e, abriuOk, s) {
   }
   if (abriuOk) { falhasRede = 0; falhasGoogle = 0; redeRuim = false; }
   // 23/12: conversa caiu (1011 etc.) com pedido sem resposta: refaz uma vez numa conversa nova
+  if (pendente?.feito) { pendente = null; esperandoResp = false; if (estado === 'ativo') desativar(); falarLocal('Deu uma falha no Google agora. Pode repetir?'); }   // já refez uma vez e falhou de novo: desiste e avisa uma vez
   if (abriuOk && e?.code !== 1000 && pendente && !pendente.re && (pendente.txt || pendente.audio?.length)) { pendente.re = true; resumeHandle = null; LS.set('as_handle', null); marca('caiu_refaz'); ultimaAtividade = Date.now(); }
   // conversa guardada ficou inválida: descarta e refaz o último pedido numa conversa nova (senão ela ficaria muda para sempre)
   if (e?.code === 1007 || /invalid argument/i.test(motivo)) { resumeHandle = null; LS.set('as_handle', null); if (pendente) { if (pendente.re) pendente = null; else pendente.re = true; } }
@@ -1047,7 +1048,8 @@ function aoMensagem(m, s) {
     const aoPronto = () => {
       if (!session) { if (pronto) setTimeout(aoPronto, 20); return; }      // a resposta chega antes de connect() terminar
       const s = session;
-      if (pendente?.re) {
+      if (pendente?.re && !pendente.feito) {
+        pendente.feito = true;   // 23/12: refaz UMA vez só (antes ficava em loop com o Google dando erro)
         filaEnvio = []; marca('refez_pedido');
         if (pendente.txt) try { s.sendClientContent({ turns: [{ role: 'user', parts: [{ text: pendente.txt }] }], turnComplete: true }); } catch {}
         else { try { s.sendRealtimeInput({ activityStart: {} }); for (const f of pendente.audio) s.sendRealtimeInput({ audio: { data: b64(f), mimeType: 'audio/pcm;rate=16000' } }); if (pendente.fim) s.sendRealtimeInput({ activityEnd: {} }); } catch {} }
@@ -1336,7 +1338,7 @@ setInterval(() => {
   if (Date.now() - ultimaAtividade > espera) {
     const muda = esperandoResp && !__respondeu;
     // 23/12: Google ficou mudo: refaz o MESMO pedido numa conversa nova, sem ele perceber; só fala do erro se falhar de novo
-    if (muda && pendente && !pendente.re && (pendente.txt || pendente.audio?.length)) {
+    if (muda && pendente && !pendente.re && !pendente.feito && (pendente.txt || pendente.audio?.length)) {
       pendente.re = true; ultimaAtividade = Date.now(); marca('google_mudo_refaz'); estadoTexto('Um instante…');
       resumeHandle = null; LS.set('as_handle', null); try { session?.close(); } catch {} return;
     }
