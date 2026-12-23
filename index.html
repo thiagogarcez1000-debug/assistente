@@ -909,6 +909,7 @@ function aoFechar(e, abriuOk, s) {
   }
   if (abriuOk) { falhasRede = 0; falhasGoogle = 0; redeRuim = false; }
   // 23/12: conversa caiu (1011 etc.) com pedido sem resposta: refaz uma vez numa conversa nova
+  if (e?.code === 1011) { resumeHandle = null; LS.set('as_handle', null); }   // 23/12: conversa guardada pode estar corrompida: começa limpa
   if (pendente?.feito) { pendente = null; esperandoResp = false; if (estado === 'ativo') desativar(); falarLocal('Deu uma falha no Google agora. Pode repetir?'); }   // já refez uma vez e falhou de novo: desiste e avisa uma vez
   if (abriuOk && e?.code !== 1000 && pendente && !pendente.re && (pendente.txt || pendente.audio?.length)) { pendente.re = true; resumeHandle = null; LS.set('as_handle', null); marca('caiu_refaz'); ultimaAtividade = Date.now(); }
   // conversa guardada ficou inválida: descarta e refaz o último pedido numa conversa nova (senão ela ficaria muda para sempre)
@@ -1051,7 +1052,9 @@ function aoMensagem(m, s) {
       if (pendente?.re && !pendente.feito) {
         pendente.feito = true;   // 23/12: refaz UMA vez só (antes ficava em loop com o Google dando erro)
         filaEnvio = []; marca('refez_pedido');
-        if (pendente.txt) try { s.sendClientContent({ turns: [{ role: 'user', parts: [{ text: pendente.txt }] }], turnComplete: true }); } catch {}
+        // 23/12: refaz pelo TEXTO do que ele falou (o Google às vezes engasga com o áudio de um pedido; por texto não falha)
+        const ouvido = (pendente.ouvido || '').trim();
+        if (pendente.txt || ouvido.length > 2) try { s.sendClientContent({ turns: [{ role: 'user', parts: [{ text: pendente.txt || ouvido }] }], turnComplete: true }); marca('refez_texto'); } catch {}
         else { try { s.sendRealtimeInput({ activityStart: {} }); for (const f of pendente.audio) s.sendRealtimeInput({ audio: { data: b64(f), mimeType: 'audio/pcm;rate=16000' } }); if (pendente.fim) s.sendRealtimeInput({ activityEnd: {} }); } catch {} }
       }
       const fila = filaEnvio; filaEnvio = [];
@@ -1071,7 +1074,7 @@ function aoMensagem(m, s) {
   if (sc) {
     if (sc.interrupted) { pararFala(); descartarAudio = false; }
     if (sc.inputTranscription?.text && !__in1) { __in1 = true; marca('ouviu'); }
-    if (sc.inputTranscription?.text) { ultimaAtividade = Date.now(); legenda(sc.inputTranscription.text, 'eu'); }
+    if (sc.inputTranscription?.text) { ultimaAtividade = Date.now(); legenda(sc.inputTranscription.text, 'eu'); if (pendente && !pendente.feito) pendente.ouvido = (pendente.ouvido || '') + sc.inputTranscription.text; }
     if (sc.outputTranscription?.text) { legenda(sc.outputTranscription.text, 'ele'); if (remotoAtual) remotoAtual.txt += sc.outputTranscription.text; }
     for (const p of sc.modelTurn?.parts || []) {
       if (p.inlineData?.data && /audio/.test(p.inlineData.mimeType || 'audio')) { if (!__aud1) { __aud1 = true; marca('1o_audio'); } tocarPcm(p.inlineData.data); teveResposta = true; ultimaAtividade = Date.now(); }
