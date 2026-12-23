@@ -908,6 +908,8 @@ function aoFechar(e, abriuOk, s) {
     falhasGoogle = Math.min(falhasGoogle + 1, 5); setConexao('Google ocupado, tentando de novo…', 'erro'); setTimeout(conectar, 800 * falhasGoogle); return;   // 23/12: erro do Google NÃO é falta de internet (antes caía no modo "sem internet" à toa)
   }
   if (abriuOk) { falhasRede = 0; falhasGoogle = 0; redeRuim = false; }
+  // 23/12: conversa caiu (1011 etc.) com pedido sem resposta: refaz uma vez numa conversa nova
+  if (abriuOk && e?.code !== 1000 && pendente && !pendente.re && (pendente.txt || pendente.audio?.length)) { pendente.re = true; resumeHandle = null; LS.set('as_handle', null); marca('caiu_refaz'); ultimaAtividade = Date.now(); }
   // conversa guardada ficou inválida: descarta e refaz o último pedido numa conversa nova (senão ela ficaria muda para sempre)
   if (e?.code === 1007 || /invalid argument/i.test(motivo)) { resumeHandle = null; LS.set('as_handle', null); if (pendente) { if (pendente.re) pendente = null; else pendente.re = true; } }
   if (/session not found/i.test(motivo) && resumeHandle) { resumeHandle = null; LS.set('as_handle', null); }
@@ -1330,10 +1332,16 @@ setInterval(() => {
   if (estado !== 'ativo' || falando()) return;
   let musica = false; try { musica = ytPlayer?.getPlayerState?.() === 1; } catch {}
   if (turnoAberto) return;   // o detector de fala cuida do tempo
-  const espera = __respondeu ? (musica ? 1500 : 5000) : 12000;   // esperando a resposta: dá tempo
+  const espera = __respondeu ? (musica ? 1500 : 5000) : (pendente?.re ? 12000 : 8000);   // esperando a resposta: dá tempo
   if (Date.now() - ultimaAtividade > espera) {
-    const muda = esperandoResp && !__respondeu; desativar();
-    if (muda) { esperandoResp = false; falarLocal('O Google não respondeu esse pedido. Repete, por favor.'); try { session?.close(); } catch {} }   // nunca mais ficar calada
+    const muda = esperandoResp && !__respondeu;
+    // 23/12: Google ficou mudo: refaz o MESMO pedido numa conversa nova, sem ele perceber; só fala do erro se falhar de novo
+    if (muda && pendente && !pendente.re && (pendente.txt || pendente.audio?.length)) {
+      pendente.re = true; ultimaAtividade = Date.now(); marca('google_mudo_refaz'); estadoTexto('Um instante…');
+      resumeHandle = null; LS.set('as_handle', null); try { session?.close(); } catch {} return;
+    }
+    desativar();
+    if (muda) { esperandoResp = false; pendente = null; falarLocal('Deu uma falha no Google agora. Pode repetir?'); try { session?.close(); } catch {} }   // nunca mais ficar calada
   }
 }, 250);
 
