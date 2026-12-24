@@ -882,7 +882,7 @@ async function conectar() {
       model: cfg.modelo, config: configSessao(),
       callbacks: {
         onopen() {},
-        onmessage: m => { if (m.setupComplete) { abriuOk = true; } aoMensagem(m, ref.s || session); },
+        onmessage: m => { ultMsgServ = Date.now(); if (m.setupComplete) { abriuOk = true; } aoMensagem(m, ref.s || session); },
         onerror(e) { console.warn('erro', e); },
         onclose(e) { aoFechar(e, abriuOk, ref.s); },
       },
@@ -896,6 +896,7 @@ async function conectar() {
 }
 
 function aoFechar(e, abriuOk, s) {
+  if (s && abandonadas.has(s)) { abandonadas.delete(s); return; }   // conexão que eu mesma troquei por uma nova
   if (s && session && s !== session) return;
   const motivo = (e && (e.reason || e.code)) || '';
   console.log('sessão fechou', e?.code, e?.reason);
@@ -931,6 +932,16 @@ function marca(ev) { const t = Math.round(performance.now()); window.__lat.push(
 let __falou = 0, __fimMarcado = true, fimFalaEla = 0;
 setInterval(() => { if (falando()) fimFalaEla = Date.now(); }, 200);
 function inicioTurno(ev) { if (ev === 'texto') rejeitado = false; __t0 = Math.round(performance.now()); __aud1 = false; __in1 = false; __falou = 0; __fimMarcado = true; marca(ev + (pronto ? '' : '(desconectado)')); }
+// 24/12: no roteamento do celular (4G na estrada) a conexão morre em silêncio (troca de antena/IP) e a Alexa achava que estava conectada:
+// os pedidos iam para uma conexão morta. Agora: se o Google não deu sinal há mais de 40 s, ou a rede mudou, troca por uma conexão nova.
+let ultMsgServ = Date.now(); const abandonadas = new Set();
+function renovarConexao(motivo) {
+  if (conectando) return;
+  const velha = session; if (velha) { abandonadas.add(velha); try { velha.close(); } catch {} }
+  session = null; pronto = false; marca('renova_' + motivo); try { conectar(); } catch {}
+}
+try { navigator.connection?.addEventListener('change', () => { if (estado !== 'ativo' && !falando()) renovarConexao('rede_mudou'); }); } catch {}
+addEventListener('online', () => { if (estado !== 'ativo') renovarConexao('voltou_internet'); });
 // mantém a conexão com o Google viva (ele derruba sessões paradas): manda 40 ms de silêncio a cada 8 s
 setInterval(() => { if (pronto && session && estado !== 'ativo') { try { session.sendRealtimeInput({ audio: { data: b64(new Int16Array(640)), mimeType: 'audio/pcm;rate=16000' } }); } catch {} } }, 8000);
 // ------------------------------------------------------------ ligação entre aparelhos (tablet <-> celular), funciona no 4G
@@ -1008,13 +1019,24 @@ async function ligarPc(qual) {
   if (/não respondeu/.test(r)) return `Não deu: para acordar o PC ${nome[qual]}, o PC ${nome[outro]} precisa estar ligado, e ele não respondeu.`;
   return r;
 }
+let canalJaAbriu = false; const canalVistos = new Set();
+// 24/12: o canal do celular também morria em silêncio no 4G: se passar 2 min sem nenhum sinal (o servidor manda sinal de vida a cada ~45 s) ou a rede mudar, religa
+function religarCanal() { const es = window._canalES; if (es && es.close) { try { es.close(); } catch {} } window._canalES = null; ouvirCanal(); }
+setInterval(() => { const es = window._canalES; if (es && es.__ult && Date.now() - es.__ult > 120000) religarCanal(); }, 15000);
+try { navigator.connection?.addEventListener('change', () => setTimeout(religarCanal, 1500)); } catch {}
+addEventListener('online', () => setTimeout(religarCanal, 1500));
 async function ouvirCanal() {
   if (!cfg.canal || window._canalES) return;
-  window._canalES = true; const es = new EventSource((await chaves()).url + '/sse'); window._canalES = es;
-  es.onerror = () => { if (es.readyState === 2) { window._canalES = null; setTimeout(ouvirCanal, 10000); } };
+  // 24/12: ao religar, pega também o que chegou nos últimos 60 s (pedido do celular não se perde quando a conexão cai na estrada)
+  window._canalES = true; const es = new EventSource((await chaves()).url + '/sse' + (canalJaAbriu ? '?since=60s' : '')); window._canalES = es; canalJaAbriu = true;
+  es.__ult = Date.now(); const vivo = () => { es.__ult = Date.now(); };
+  es.onopen = vivo; es.addEventListener('keepalive', vivo); es.addEventListener('open', vivo);
+  es.onerror = () => { if (es.readyState === 2) { window._canalES = null; setTimeout(ouvirCanal, 3000); } };
   es.onmessage = async e => {
+    vivo();
     let m; try { m = await decifrar(JSON.parse(e.data).message); } catch { return; }
     if (!m || m.de === cfg.aparelho) return;
+    if (m.id) { if (canalVistos.has(m.id)) return; canalVistos.add(m.id); if (canalVistos.size > 300) canalVistos.delete(canalVistos.values().next().value); }   // não repete pedido já feito
     if (m.tipo === 'resp' && esperando.has(m.id)) { const ok = esperando.get(m.id); esperando.delete(m.id);
       if (m.lat != null) mostrarAcao('Tablet: ' + (m.lugar || 'localização'), `https://maps.google.com/?q=${m.lat},${m.lon}`, 'Abrir no mapa');   // localização exata na tela do celular
       ok('Resposta do outro aparelho: ' + m.texto); }
@@ -1276,6 +1298,7 @@ function vigiarVoz(espera) {
 }
 async function aoPalavra() {
   if (cadastroVoz) { cadastrarAmostra(); return; }
+  if (pronto && session && Date.now() - ultMsgServ > 40000) renovarConexao('parada');   // 24/12: conexão sem sinal do Google: troca antes de mandar o pedido (o pedido fica guardado e vai na nova)
   // 23/12: antes de ir para o modo sem internet, confere de verdade (3 s). Se a rede está boa, reconecta e atende normal
   if (semInternet() && navigator.onLine) {
     const ok = await fetch('sonda.txt?' + Date.now(), { method: 'HEAD', cache: 'no-store', signal: AbortSignal.timeout(3000) }).then(r => r.ok, () => false);
