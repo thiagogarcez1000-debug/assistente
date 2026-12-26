@@ -607,6 +607,7 @@ const DECL = {
   localizar_tablet: S('Pergunta ao tablet onde ele está AGORA (GPS) e mostra o mapa com a localização exata na tela. Use no celular quando ele perguntar "onde está o tablet", "localização do tablet". Se o tablet não responder, usa a última posição guardada no PC da sala.'),
   camera_do_tablet: S('Liga a câmera do tablet a distância e grava: primeiro a câmera de trás, depois a da frente, com som. Use quando, pelo celular, ele pedir "abre a câmera do tablet", "grava pelo tablet", "o que está acontecendo no tablet".', { segundos: num('Segundos de cada câmera (padrão 60).') }),
   painel_noc: S('Acessa o PAINEL NOC (Painel de Monitoramento Unificado) da Prefeitura de Anápolis, que o Thiago (Gerente de TI) criou, pelo PC da sala e o túnel. O painel monitora a rede de fibra GPON da Prefeitura (OLT Furukawa): cada unidade (escolas, CMEIs, UBS, CAIS, CRAS, secretarias como SEMUSA e SEMED) tem uma ONU com status ONLINE/OFFLINE, IP, serial, PON/GPON e caixa (CTO); alertas quando várias caem na mesma PON (problema de tronco/splitter) ou na mesma caixa. Também cuida do Wi-Fi interno (APs UniFi e TP-Link Omada, roteadores), velocidades, histórico, chamados técnicos (com a empresa de manutenção da fibra), relatórios em PDF e telefonia. Dentro do painel existe o assistente "Chefe", que conhece tudo e executa: esta ferramenta passa o pedido para ele. Use para QUALQUER pedido sobre a rede, o NOC, o painel, unidades, ONUs, escolas/UBS fora do ar, APs, Wi-Fi da Prefeitura, chamados ou relatórios, e para testes que ele pedir (ex.: "quantas unidades estão fora?", "a UBS do Jundiaí está no ar?", "testa o ping da escola X", "reinicia a ONU do CRAS Norte", "abre chamado para a unidade Y", "gera o relatório de hoje", "como está o AP da SEMED?"). acao: estado = resumo rápido (quantas no ar, quantas fora e quais, alertas); perguntar = repassa o pedido em pedido, com as palavras dele (nome da unidade completo, sem resumir); confirmar = SÓ depois que o painel pediu confirmação e ele disse sim em voz. Leia a resposta para ele de forma curta e natural (sem ler endereços ou códigos longos); se houver muitas unidades, diga o número e cite só algumas. Nunca invente status: diga só o que o painel respondeu.', { acao: { type: Type.STRING, enum: ['estado', 'perguntar', 'confirmar'] }, pedido: str('O pedido dele para o painel, completo.') }, ['acao']),
+  enviar_relatorio: S('Manda o relatório técnico da Alexa (registro de conexão e erros) para o Claude/"chefe" analisar de longe. Use quando ele pedir: "manda o relatório pro chefe", "manda o log", "avisa o chefe que deu problema".'),
   reiniciar_alexa: S('Reinicia a própria Alexa (recarrega o app e o detector da palavra). Use SÓ quando ele pedir: "Alexa, reinicia", "reinicia você", "se reinicia", "dá um reset". Ela nunca reinicia sozinha.'),
   modo_sentinela: S('Modo sentinela (rastreador): liga ou desliga o envio da localização do tablet para o PC da sala de hora em hora, para saber onde ele está se for perdido ou levado. Use em "modo sentinela", "ativa o rastreador", "desliga o sentinela". Para saber ONDE o tablet está (pedido feito no celular), use controlar_pc_sala com acao onde_tablet.', { ligar: { type: Type.BOOLEAN } }, ['ligar']),
   encerrar_conversa: S('Encerra a conversa e volta a esperar a palavra de ativação. Use quando o usuário agradecer ou disser que é só isso.'),
@@ -808,6 +809,7 @@ const FUNCOES = {
       return 'O painel NOC está processando o pedido (pode levar até um minuto). Diga a ele em poucas palavras que já está vendo no painel e que avisa quando tiver a resposta.';
     });
   },
+  enviar_relatorio: async () => (await enviarRelatorio('pedido')) ? 'Relatório enviado para o chefe. Diga isso a ele em poucas palavras.' : 'Não consegui enviar o relatório agora (sem internet ou o canal não respondeu).',
   reiniciar_alexa: () => { setTimeout(() => { try { LS.set('as_handle', null); } catch {} location.replace('./?v=' + Date.now()); }, 3500); return 'Reiniciando em 3 segundos. Diga a ele: "Reiniciando, já volto".'; },
   modo_sentinela: ({ ligar }) => { LS.set('as_sentinela', !!ligar); sentinela(); return ligar ? 'Modo sentinela ligado: o tablet vai mandar a localização para o PC da sala de hora em hora, mesmo com outro app na frente; sem internet ele guarda e manda quando voltar.' : 'Modo sentinela desligado.'; },
   encerrar_conversa: () => { fimPedido = true; if (!falando()) setTimeout(() => { if (!falando()) { fimPedido = false; desativar(); } }, 1200); return 'ok'; },
@@ -913,7 +915,7 @@ function aoFechar(e, abriuOk, s) {
   if (abriuOk) { falhasRede = 0; falhasGoogle = 0; redeRuim = false; }
   // 23/12: conversa caiu (1011 etc.) com pedido sem resposta: refaz uma vez numa conversa nova
   if (e?.code === 1011) { resumeHandle = null; LS.set('as_handle', null); }   // 23/12: conversa guardada pode estar corrompida: começa limpa
-  if (pendente?.feito) { pendente = null; esperandoResp = false; if (estado === 'ativo') desativar(); falarLocal('Deu uma falha no Google agora. Pode repetir?'); }   // já refez uma vez e falhou de novo: desiste e avisa uma vez
+  if (pendente?.feito) { pendente = null; esperandoResp = false; if (estado === 'ativo') desativar(); falarLocal('Deu uma falha no Google agora. Pode repetir?'); enviarRelatorio('falha_google'); }   // já refez uma vez e falhou de novo: desiste e avisa uma vez
   if (abriuOk && e?.code !== 1000 && pendente && !pendente.re && (pendente.txt || pendente.audio?.length)) { pendente.re = true; resumeHandle = null; LS.set('as_handle', null); marca('caiu_refaz'); ultimaAtividade = Date.now(); }
   // conversa guardada ficou inválida: descarta e refaz o último pedido numa conversa nova (senão ela ficaria muda para sempre)
   if (e?.code === 1007 || /invalid argument/i.test(motivo)) { resumeHandle = null; LS.set('as_handle', null); if (pendente) { if (pendente.re) pendente = null; else pendente.re = true; } }
@@ -969,6 +971,15 @@ async function decifrar(txt) {
 async function publicar(obj) {
   if (!cfg.canal) return;
   try { const r = await fetch((await chaves()).url, { method: 'POST', body: await cifrar({ ...obj, de: cfg.aparelho }) }); if (!r.ok) console.warn('canal', r.status); return r.ok; } catch (e) { console.warn('canal', e.message || e); }
+}
+// 25/12: relatório para o Claude ver de longe (vai cifrado pelo canal até o PC da sala, que grava em saida\diag-alexa.log)
+let ultDiag = 0;
+function enviarRelatorio(motivo) {
+  if (Date.now() - ultDiag < 60000 && motivo !== 'pedido') return; ultDiag = Date.now();
+  const c = navigator.connection || {};
+  const t = [`aparelho=${cfg.aparelho} online=${navigator.onLine} rede=${c.effectiveType || '?'} rtt=${c.rtt ?? '?'} down=${c.downlink ?? '?'} pronto=${pronto} conectando=${conectando} carro=${!!cfg.carro} estado=${estado} ultMsgGoogle=${Math.round((Date.now() - ultMsgServ) / 1000)}s modelo=${cfg.modelo}`,
+    (window.__lat || []).slice(-45).join(' | ')].join('\n').slice(0, 3000);
+  return publicar({ tipo: 'diag', motivo, texto: t });
 }
 function enviarParaOutro(pedido) {
   if (!cfg.canal) return 'A ligação entre os aparelhos não está configurada.';
@@ -1287,6 +1298,7 @@ async function conferirVoz(espera) {
 }
 function vozRecusada(seq) {
   if (seq !== seqVoz) return;
+  if (Date.now() - ultRecusaVoz < 20000) setTimeout(() => enviarRelatorio('voz_recusada_2x'), 500);
   marca('voz_recusada'); ultRecusaVoz = Date.now(); rejeitado = true; pendente = null; pararFala();
   turnoVoz = null;
   if (turnoAberto) { turnoAberto = false; }
