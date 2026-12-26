@@ -1302,8 +1302,8 @@ function vozRecusada(seq) {
   if (Date.now() - ultRecusaVoz < 20000) setTimeout(() => enviarRelatorio('voz_recusada_2x'), 500);
   marca('voz_recusada'); ultRecusaVoz = Date.now(); rejeitado = true; pendente = null; pararFala();
   turnoVoz = null;
-  if (turnoAberto) { turnoAberto = false; }
-  enviarCtl({ activityEnd: {} });                                       // encerra o trecho no servidor; a resposta é ignorada
+  // 25/12: só manda o "fim de fala" se o "início" foi mandado (senão o Google derruba a conversa com erro 1007)
+  if (turnoAberto) { turnoAberto = false; enviarCtl({ activityEnd: {} }); }   // encerra o trecho no servidor; a resposta é ignorada
   if (estado === 'ativo') { estado = 'espera'; abaixarMusica(false); }
   $('#legenda').innerHTML = ''; estadoTexto('Voz não cadastrada');
   setTimeout(() => { if (estado !== 'ativo') estadoTexto(`Diga "${nomePalavra()}"`); }, 2000);
