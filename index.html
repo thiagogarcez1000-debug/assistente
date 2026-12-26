@@ -1270,7 +1270,9 @@ $('#bApagaVoz').onclick = () => { if (confirm('Apagar todas as vozes cadastradas
 // confere a voz ENQUANTO a pessoa fala o pedido (leva ~2 s no tablet), para não atrasar a resposta
 let turnoVoz = null, rejeitado = false, seqVoz = 0;
 const travaVoz = () => cfg.verificarVoz && vozes().length > 0;
-const limiteVoz = () => Math.min(cfg.limiarVoz ?? 0.35, 0.7);
+// 25/12: no carro (barulho da estrada) a nota da voz dele cai: limite mais tolerante. E se ela recusou e ele chamou de novo logo em seguida, é ele insistindo: tolera mais nessa vez.
+let ultRecusaVoz = 0;
+const limiteVoz = () => { let l = Math.min(cfg.limiarVoz ?? 0.35, 0.7); if (cfg.carro) l = Math.min(l, 0.22); if (Date.now() - ultRecusaVoz < 20000) l -= 0.1; return Math.max(l, 0.12); };
 async function notaVoz() {
   const r = await embAgora();
   if (r.tipo !== 'emb') { marca('voz_erro ' + r.msg); return 1; }      // falha técnica: não tranca o dono para fora
@@ -1285,7 +1287,7 @@ async function conferirVoz(espera) {
 }
 function vozRecusada(seq) {
   if (seq !== seqVoz) return;
-  marca('voz_recusada'); rejeitado = true; pendente = null; pararFala();
+  marca('voz_recusada'); ultRecusaVoz = Date.now(); rejeitado = true; pendente = null; pararFala();
   turnoVoz = null;
   if (turnoAberto) { turnoAberto = false; }
   enviarCtl({ activityEnd: {} });                                       // encerra o trecho no servidor; a resposta é ignorada
