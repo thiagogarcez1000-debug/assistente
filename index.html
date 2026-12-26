@@ -940,7 +940,9 @@ function renovarConexao(motivo) {
   const velha = session; if (velha) { abandonadas.add(velha); try { velha.close(); } catch {} }
   session = null; pronto = false; marca('renova_' + motivo); try { conectar(); } catch {}
 }
-try { navigator.connection?.addEventListener('change', () => { if (estado !== 'ativo' && !falando()) renovarConexao('rede_mudou'); }); } catch {}
+// 25/12: o aviso de "rede mudou" do Android dispara a cada poucos segundos (só porque a estimativa de velocidade varia) e fazia ela reconectar sem parar. Removido.
+// No lugar: com ela parada, se o Google não deu sinal há 90 s, renova a conexão em segundo plano. Assim, quando ele chama, a conexão já está nova e rápida.
+setInterval(() => { if (pronto && session && !conectando && estado !== 'ativo' && !falando() && Date.now() - ultMsgServ > 90000) renovarConexao('fresca'); }, 15000);
 addEventListener('online', () => { if (estado !== 'ativo') renovarConexao('voltou_internet'); });
 // mantém a conexão com o Google viva (ele derruba sessões paradas): manda 40 ms de silêncio a cada 8 s
 setInterval(() => { if (pronto && session && estado !== 'ativo') { try { session.sendRealtimeInput({ audio: { data: b64(new Int16Array(640)), mimeType: 'audio/pcm;rate=16000' } }); } catch {} } }, 8000);
@@ -1023,7 +1025,7 @@ let canalJaAbriu = false; const canalVistos = new Set();
 // 24/12: o canal do celular também morria em silêncio no 4G: se passar 2 min sem nenhum sinal (o servidor manda sinal de vida a cada ~45 s) ou a rede mudar, religa
 function religarCanal() { const es = window._canalES; if (es && es.close) { try { es.close(); } catch {} } window._canalES = null; ouvirCanal(); }
 setInterval(() => { const es = window._canalES; if (es && es.__ult && Date.now() - es.__ult > 120000) religarCanal(); }, 15000);
-try { navigator.connection?.addEventListener('change', () => setTimeout(religarCanal, 1500)); } catch {}
+
 addEventListener('online', () => setTimeout(religarCanal, 1500));
 async function ouvirCanal() {
   if (!cfg.canal || window._canalES) return;
@@ -1298,7 +1300,7 @@ function vigiarVoz(espera) {
 }
 async function aoPalavra() {
   if (cadastroVoz) { cadastrarAmostra(); return; }
-  if (pronto && session && Date.now() - ultMsgServ > 40000) renovarConexao('parada');   // 24/12: conexão sem sinal do Google: troca antes de mandar o pedido (o pedido fica guardado e vai na nova)
+  if (pronto && session && Date.now() - ultMsgServ > 150000) renovarConexao('parada');   // 24/12: conexão sem sinal do Google: troca antes de mandar o pedido (o pedido fica guardado e vai na nova)
   // 23/12: antes de ir para o modo sem internet, confere de verdade (3 s). Se a rede está boa, reconecta e atende normal
   if (semInternet() && navigator.onLine) {
     const ok = await fetch('sonda.txt?' + Date.now(), { method: 'HEAD', cache: 'no-store', signal: AbortSignal.timeout(3000) }).then(r => r.ok, () => false);
