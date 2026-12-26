@@ -569,7 +569,7 @@ const DECL = {
   modo_carro: S('Liga ou desliga o modo carro (abre o painel de instrumentos digital e respostas bem curtas).', { ligar: { type: Type.BOOLEAN } }, ['ligar']),
   painel_carro: S('Controla o painel de instrumentos digital do carro e lê os dados dele em tempo real (velocidade, viagem, média, máxima, rumo, altitude, força G, bateria; com OBD2: rotação, temperatura do motor, combustível, tensão). Use "status" para qualquer pergunta sobre velocidade, viagem, consumo ou o carro.',
     { acao: { type: Type.STRING, enum: ['abrir', 'fechar', 'status', 'mapa', 'forca_g', 'ampliar', 'tela_normal', 'cancelar_rota', 'tema_sport', 'tema_eco', 'tema_noite', 'zerar_viagem', 'limite', 'conectar_obd'] }, valor: { type: Type.NUMBER, description: 'para limite: velocidade em km/h do alerta (0 desliga)' } }, ['acao']),
-  navegar: S('Navega até um destino ("me leva para..."). Padrão: com internet abre o WAZE (trânsito e desvios em tempo real); sem internet usa o mapa do painel do carro. Deixe app vazio para o padrão; use "painel" só se ele pedir o mapa da Alexa, e "maps" só se ele disser Google Maps. Não tente de novo com outro app se falhar (a ferramenta já resolve). Quando o Waze estiver aberto e ele disser "volta", "volta pra Alexa" ou "abre a Alexa", use painel_carro com acao tela_normal (traz a Alexa para a frente; o Waze segue guiando por trás). Destino: "casa", "trabalho", local salvo, endereço ou lugar.', { destino: str('casa, trabalho, nome de local salvo, endereço ou lugar'), app: str('painel (padrão), waze ou maps') }, ['destino']),
+  navegar: S('Navega até um destino ("me leva para..."). Padrão: com internet abre o WAZE (trânsito e desvios em tempo real); sem internet usa o mapa do painel do carro. Deixe app vazio para o padrão; use "painel" só se ele pedir o mapa da Alexa, e "maps" só se ele disser Google Maps. Não tente de novo com outro app se falhar (a ferramenta já resolve). Quando o Waze estiver aberto e ele disser "volta", "volta pra Alexa" ou "abre a Alexa", use painel_carro com acao tela_normal (traz a Alexa para a frente; o Waze segue guiando por trás). Destino: "casa", "trabalho", local salvo, endereço ou lugar.', { destino: str('casa, trabalho, nome de local salvo, endereço ou lugar'), app: str('painel (padrão), waze ou maps'), via: str('caminho que ele escolheu, se disser: "minas" (por Minas Gerais) ou "brasilia" (por Brasília/Bahia). Ex.: "me leva pra Porto Seguro por Brasília" -> via brasilia; "me leva por Minas" -> via minas (destino Porto Seguro se ele não disser outro).') }, ['destino']),
   tocar_radio: S('Toca uma rádio pela internet ("toca a rádio X", "rádio sertaneja", "uma rádio de notícias"). Os botões do rádio do carro/volante passam de estação.', { pedido: str('nome da rádio ou estilo; vazio = a última') }),
   minhas_musicas: S('Toca as músicas guardadas no tablet (funcionam sem internet). Use quando pedir "minhas músicas", "música do tablet", ou quando não tiver internet.', { pedido: str('música, artista ou pasta/estilo; vazio = todas aleatórias') }),
   fazer_ligacao: S('Faz uma ligação telefônica pelo celular do usuário (o tablet não tem chip) para um contato salvo ou número.', { contato: str('nome do contato salvo ou número com DDD') }, ['contato']),
@@ -674,7 +674,7 @@ const FUNCOES = {
     return window.Painel ? window.Painel.comando(acao, valor) : 'Painel indisponível.';
   },
   // 25/12: ele se perdeu com o mapa do painel na viagem: com internet, o padrão agora é o Waze (trânsito e desvios em tempo real); o mapa do painel fica para sem internet ou se ele pedir
-  navegar: ({ destino, app }) => { let a = String(app || '').toLowerCase(); if (!a || a.startsWith('p')) a = (navigator.onLine && cfg.wazeAuto && !/painel/.test(a)) ? 'waze' : (a || 'painel'); return a.startsWith('w') || a.startsWith('m') || !window.Painel ? abrirRota(destino, a.startsWith('p') ? 'maps' : a) : navegarPainel(destino); },
+  navegar: ({ destino, app, via }) => { if (via) return rotaPorCaminho(destino, via); let a = String(app || '').toLowerCase(); if (!a || a.startsWith('p')) a = (navigator.onLine && cfg.wazeAuto && !/painel/.test(a)) ? 'waze' : (a || 'painel'); return a.startsWith('w') || a.startsWith('m') || !window.Painel ? abrirRota(destino, a.startsWith('p') ? 'maps' : a) : navegarPainel(destino); },
   salvar_local: async ({ nome, endereco }) => {
     const l = LS.get('as_locais', {}); const k = String(nome).toLowerCase().trim();
     if (endereco && String(endereco).trim()) { l[k] = { nome, end: String(endereco).trim() }; LS.set('as_locais', l); return `Local "${nome}" salvo: ${endereco}.`; }
@@ -1997,6 +1997,25 @@ setInterval(() => {
 }, 60000);
 
 let rotaTimer = null;
+// 25/12: escolha do caminho para a viagem (Porto Seguro): abre o Google Maps já navegando pelas cidades do caminho escolhido (trânsito em tempo real e funciona com os mapas offline baixados)
+const CAMINHOS = {
+  minas: { nome: 'por Minas (Paracatu, Montes Claros, Pedra Azul)', pts: ['Paracatu, MG', 'Montes Claros, MG', 'Pedra Azul, MG'] },
+  brasilia: { nome: 'por Brasília (Bom Jesus da Lapa, Vitória da Conquista)', pts: ['Brasília, DF', 'Bom Jesus da Lapa, BA', 'Vitória da Conquista, BA'] },
+};
+function rotaPorCaminho(destino, via) {
+  const k = /minas|mg|montes/i.test(via) ? 'minas' : /bras[ií]lia|df|bahia|ba\b/i.test(via) ? 'brasilia' : null;
+  if (!k) return 'Os caminhos que eu conheço são por Minas ou por Brasília. Pergunte qual ele prefere.';
+  let d = String(destino || '').trim(); if (!d || /^(l[aá]|pra l[aá]|porto)$/i.test(d)) d = 'Porto Seguro, BA'; if (/porto seguro/i.test(d) && !/,/.test(d)) d = 'Porto Seguro, BA';
+  const c = CAMINHOS[k];
+  const url = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(d)}&waypoints=${encodeURIComponent(c.pts.join('|'))}&travelmode=driving&dir_action=navigate`;
+  if (cfg.wazeAuto) {
+    window.__wazeAberto = true; clearTimeout(voltaTimer);
+    fetch(linkMacro('waze') + '?link=' + encodeURIComponent(url), { mode: 'no-cors' }).catch(() => {});
+    return `O Google Maps abriu navegando para ${d} ${c.nome}, com trânsito em tempo real (e funciona com os mapas offline baixados). Fica na tela guiando; a Alexa continua ouvindo por trás. Confirme em uma frase curta.`;
+  }
+  mostrarAcao('Rota ' + c.nome, url, 'Abrir no Google Maps');
+  return `Rota ${c.nome} pronta. Diga para tocar em "Abrir no Google Maps".`;
+}
 function abrirRota(destino, app) {
   const r = resolverDestino(destino);
   if (r.falta) return `O endereço de ${r.falta} não está salvo. Peça para o usuário cadastrar em Configurações quando o carro estiver parado.`;
