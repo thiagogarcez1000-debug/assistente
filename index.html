@@ -2001,7 +2001,9 @@ function abrirRota(destino, app) {
   const r = resolverDestino(destino);
   if (r.falta) return `O endereço de ${r.falta} não está salvo. Peça para o usuário cadastrar em Configurações quando o carro estiver parado.`;
   const perto = /mais perto|mais pr[oó]xim|perto daqui|aqui perto/i.test(r.end || '');
-  const q = encodeURIComponent(r.ll ? r.ll : r.end + (perto || /an[aá]polis|goi[aá]s|\bgo\b/i.test(r.end) ? '' : ', ' + cfg.cidade));
+  // 25/12: só junta a cidade de casa em endereço curto/local. "Porto Seguro, Bahia" virava "Porto Seguro, Bahia, Anápolis" e o Waze achava um lugar a 23 km
+  const outroLugar = /,|\b(ba|mg|sp|rj|df|es|go|to|pe|ce)\b|bahia|minas|paulo|janeiro|bras[ií]lia|goi[aâ]nia|esp[ií]rito santo|tocantins/i.test(r.end || '');
+  const q = encodeURIComponent(r.ll ? r.ll : r.end + (perto || outroLugar || /an[aá]polis|goi[aá]s/i.test(r.end) ? '' : ', ' + cfg.cidade));
   const waze = r.ll ? `https://waze.com/ul?ll=${r.ll}&navigate=yes` : `https://waze.com/ul?q=${q}&navigate=yes`;
   const maps = `https://www.google.com/maps/dir/?api=1&destination=${q}&travelmode=driving`;
   $('#rotaMapa').src = `https://maps.google.com/maps?q=${q}&z=15&output=embed`;
